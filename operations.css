@@ -64,6 +64,26 @@
 [data-layout=geo] #wires{background:none;stroke-width:1.55}
 [data-layout=geo] #wires path.linked{stroke-width:2.6;filter:drop-shadow(0 0 3px var(--border))}
 [data-layout=geo].tracing #wires path:not(.linked){opacity:.12}
+/* A moving white tip with a short colour trail. Each source path has
+   length 1000, with 200 units between successive pulses. */
+.wire-pulses{pointer-events:none;display:none}
+@media(prefers-reduced-motion:no-preference){
+  .wire-pulses{display:inline;stroke-linecap:round;stroke-linejoin:round;--travel:-1200px;--wire-scale:none;--weight:1}
+  [data-layout=list] .wire-pulses{--weight:.45}
+  .wire-pulses.backwards{--start:200px;--travel:1200px}
+  .wire-pulses use{
+    --start-at:var(--start,var(--dash));
+    stroke-dasharray:var(--dash) calc(1200px - var(--dash));
+    animation:wire-flight var(--duration) linear var(--delay) infinite backwards
+  }
+  .wire-pulses .halo{--dash:calc(var(--tail)*.65);stroke-width:calc(11 * var(--weight));opacity:.85;filter:blur(calc(4px * var(--weight)))}
+  .wire-pulses .trail{--dash:var(--tail);stroke-width:calc(4 * var(--weight));--pulse-ink:color-mix(in srgb,currentColor 60%,white)}
+  .wire-pulses .spark{--dash:calc(var(--tail)*.2);stroke-width:calc(5.5 * var(--weight));--pulse-ink:white}
+  @keyframes wire-flight{
+    from{stroke-dashoffset:var(--start-at)}
+    to{stroke-dashoffset:calc(var(--start-at) + var(--travel))}
+  }
+}
 [data-view=ov] [data-layout=geo] .node-list .tab{
   position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);margin:0;clip-path:var(--shape)
 }

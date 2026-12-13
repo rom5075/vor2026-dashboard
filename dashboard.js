@@ -336,6 +336,9 @@ const mapPoints = [[600,180],[444,98],[756,98],[444,262],[756,262]];
 const narrowMap = matchMedia('(max-width:960px)');
 const phonePoints = [[180,270],[78,210],[282,210],[78,330],[282,330]];
 const traceReadout = document.getElementById('traceReadout');
+const pulses = document.createElementNS(wires.namespaceURI,'g');
+pulses.classList.add('wire-pulses');
+let tracedNode = null;
 
 function placeNode(node,x,y,width,height){
   node.style.setProperty('--x',100*x/width+'%');
@@ -416,11 +419,15 @@ function renderWires(layout){
       const bend=22+index*2;
       const d=geo?route(index,i):`M0 ${a} H9 C${bend+8} ${a} ${92-bend} ${z} 91 ${z} H100`;
       const mirror=geo&&!narrow&&i>=3?' transform="translate(1200 0) scale(-1 1)"':'';
-      lines.push(`<path data-b="${b}" data-p="${i}" style="stroke:${BC[b]}" vector-effect="non-scaling-stroke"${mirror} d="${d}"/>`);
+      lines.push(`<path id="wire-${index}-${i}" data-b="${b}" data-p="${i}" pathLength="1000"
+        stroke="var(--pulse-ink,${BC[b]})" vector-effect="var(--wire-scale,non-scaling-stroke)"${mirror} d="${d}"/>`);
     });
   });
   wires.innerHTML=lines.join('');
+  wires.append(pulses);
   clearTrace();
+  const active=routing.querySelector('.tab:hover') || routing.querySelector('.tab:focus-visible');
+  if (active) trace(active);
 }
 
 function initMap(){
@@ -444,7 +451,12 @@ function initMap(){
   });
   for (const node of routing.querySelectorAll('.tab')){
     for (const ev of ['pointerenter','focus']) node.addEventListener(ev,()=>trace(node));
-    for (const ev of ['pointerleave','blur']) node.addEventListener(ev,clearTrace);
+    for (const ev of ['pointerleave','blur']) node.addEventListener(ev,()=>{
+      if (tracedNode!==node) return;
+      const other=routing.querySelector(ev==='blur'?'.tab:hover':'.tab:focus-visible');
+      if (other) trace(other);
+      else clearTrace();
+    });
   }
   document.querySelector('.blocks .bank-label b').textContent=pad(BLOCKS.length);
   document.querySelector('.crew .bank-label b').textContent=pad(PEOPLE_ORDER.length);
@@ -461,26 +473,44 @@ function initMap(){
 }
 
 function clearTrace(){
+  tracedNode=null;
+  pulses.replaceChildren();
   routing.classList.remove('tracing');
   routing.querySelectorAll('.linked').forEach(el=>el.classList.remove('linked'));
   traceReadout.innerHTML=`<b>${BLOCKS.length} доработок · ${PEOPLE_ORDER.length} человек</b><span>Без исполнителя · ${unassigned.length} задач / ${hoursOf(unassigned)} ч</span>`;
 }
 function trace(node){
-  if (main.dataset.view!=='ov') return;
+  if (main.dataset.view!=='ov' || tracedNode===node) return;
   clearTrace();
+  tracedNode=node;
   routing.classList.add('tracing');
   const {block,person} = node.dataset;
   const who = DATA.people[PEOPLE_ORDER[person]];
   const tasks = block ? DATA.tasks.filter(t=>t.block===block) : who.tasks;
   const title = block ? DATA.block_name[block] : who.fio+' · '+who.role;
   traceReadout.innerHTML=`<b>${esc(title)}</b><span>Задач · ${tasks.length} / ${hoursOf(tasks)} ч</span>`;
-  for (const edge of wires.children){
+  // The diagram starts at people, whereas the list starts at projects.
+  const forward=(routing.dataset.layout==='geo') === (person!==undefined);
+  pulses.classList.toggle('backwards',!forward);
+  const activeEdges=[];
+  for (const edge of wires.querySelectorAll('path[data-b]')){
     const {b,p} = edge.dataset;
     if (block!==b && person!==p) continue;
     edge.classList.add('linked');
     document.getElementById('tab_blk_'+b).classList.add('linked');
     document.getElementById('tab_'+personId(PEOPLE_ORDER[p])).classList.add('linked');
+    activeEdges.push(edge);
   }
+  // Reuse the exact paths, including any reflection on the right bank.
+  // Stagger the launches and cap travel time on the longest outer rails.
+  pulses.innerHTML=activeEdges.map((edge,index)=>{
+    const length=edge.getTotalLength();
+    const duration=Math.min(1750,760+length*1.25);
+    const tail=Math.min(185,46000/length);
+    return `<g style="color:${BC[edge.dataset.b]};--duration:${duration}ms;--delay:${index*38}ms;--tail:${tail}px">
+      <use class="halo" href="#${edge.id}"/><use class="trail" href="#${edge.id}"/>
+      <use class="spark" href="#${edge.id}"/></g>`;
+  }).join('');
 }
 
 // Calendar. Coordinates are fractions of a half-open interval [D0, day after D1).
