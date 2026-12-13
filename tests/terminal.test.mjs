@@ -56,20 +56,38 @@ test('reduced motion bypasses both the boot and view transitions', () => {
   assert.ok(!running.boot);
 });
 
-test('blocked storage and missing view transition API preserve internal navigation', () => {
+test('blocked storage and missing animation API preserve internal navigation', () => {
   const page = visit({storage:null, referrer:'https://example.test/vor/deadlines.html'});
   assert.ok(!page.boot);
   const calls = [];
-  page.document.querySelector = () => ({animate: () => calls.push('reveal')});
-  page.window.vorTerminal.switchView(() => calls.push('update'));
-  assert.deepEqual(calls, ['update','reveal']);
+  page.window.vorTerminal.switchView(() => calls.push('update'), 'blk_B1');
+  assert.deepEqual(calls, ['update']);
 });
 
-test('both documents opt into animated navigation before loading external styles', () => {
+test('the matrix builds each date in turn and cancels all pieces on new input', () => {
+  const {window} = visit();
+  const starts = [], stops = [];
+  function part(id) {
+    return {animate(_frames, timing) {
+      starts.push([id,timing.delay]);
+      return {cancel() {stops.push(id);}};
+    }};
+  }
+  const readout = part('readout');
+  readout.querySelectorAll = selector => selector === '.mx-node'
+    ? ['own','basis','client'].map(part) : [part('lines')];
+  window.vorTerminal.reveal(readout);
+  const dates = starts.filter(([id]) => ['own','basis','client'].includes(id));
+  assert.deepEqual(dates.map(([id]) => id), ['own','basis','client']);
+  assert.ok(dates[0][1] < dates[1][1] && dates[1][1] < dates[2][1]);
+  window.dispatchEvent(new Event('pointerdown'));
+  assert.deepEqual(stops, starts.map(([id]) => id));
+});
+
+test('both documents initialise the terminal before drawing the page', () => {
   for (const file of ['VOR2026_team_map_v14_3.html','deadlines.html']) {
     const html = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-    assert.match(html.split('<link rel="stylesheet"')[0], /prefers-reduced-motion:no-preference.*@view-transition/);
     assert.ok(html.includes('href="terminal.css"'));
-    assert.ok(html.includes('src="terminal.js"'));
+    assert.ok(html.split('<div class="page">')[0].includes('src="terminal.js"'));
   }
 });

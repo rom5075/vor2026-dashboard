@@ -128,16 +128,12 @@ const tabsBlocks = document.getElementById('tabsBlocks');
 const tabsPeople = document.getElementById('tabsPeople');
 const tabsMain = document.getElementById('tabsMain');
 const panels = document.getElementById('panels');
-let requestedView;
 function changeView(id, after) {
-  requestedView = id;
   const update = () => {
-    // A faster second click may arrive before the first snapshot is ready.
-    if (id !== requestedView) return;
     activateTab(id);
     after();
   };
-  if (main.dataset.view !== id && window.vorTerminal) window.vorTerminal.switchView(update);
+  if (main.dataset.view !== id && window.vorTerminal) window.vorTerminal.switchView(update, id);
   else update();
 }
 function addTab(id, label, opts={}){

@@ -65,38 +65,67 @@
   100% {opacity:0}
 }
 
-/* The gap between the two clipped snapshots exposes a striped moving edge. */
-@media (prefers-reduced-motion:no-preference) {
-  ::view-transition {pointer-events:none}
-  ::view-transition-group(root) {animation-duration:.38s}
-  ::view-transition-image-pair(root) {
-    --width:clamp(12px,1.5vw,25px);
-    background:repeating-linear-gradient(-60deg,var(--accent) 0 7px,var(--panel) 7px 13px);
-  }
-  ::view-transition-old(root),::view-transition-new(root) {
-    mix-blend-mode:normal;animation:terminal-wipe .38s cubic-bezier(.55,.05,.22,1) both;
-  }
-  ::view-transition-old(root) {--side:100%;--gap:var(--width)}
-  ::view-transition-new(root) {--side:0%;--gap:0px}
-  /* The overview is the way home, from a tab or from the deadline page. */
-  :root:has(#mainContent[data-view=ov])::view-transition-old(root) {
-    --side:0%;--gap:0px;animation-direction:reverse;
-  }
-  :root:has(#mainContent[data-view=ov])::view-transition-new(root) {
-    --side:100%;--gap:var(--width);animation-direction:reverse;
-  }
-  @keyframes terminal-wipe {
-    from {
-      clip-path:polygon(var(--side) 0,calc(-28px + var(--gap)) 0,calc(-28px + var(--gap)) 36%,
-        calc(-100px + var(--gap)) 56%,calc(-100px + var(--gap)) 100%,var(--side) 100%);
-    }
-    to {
-      clip-path:polygon(var(--side) 0,calc(100% + 74px + var(--gap)) 0,calc(100% + 74px + var(--gap)) 36%,
-        calc(100% + 2px + var(--gap)) 56%,calc(100% + 2px + var(--gap)) 100%,var(--side) 100%);
-    }
-  }
+/* One frame of reference for the source node and the actual incoming panels. */
+.terminal-scene {
+  position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:9000;
+  color:var(--signal);contain:strict;
+}
+.terminal-scene::before {
+  content:"";position:absolute;inset:0;
+  background:radial-gradient(currentColor 1px,transparent 1px) center/20px 20px;
+  opacity:0;animation:field-off .61s ease-out;
+}
+.terminal-scene svg {position:absolute;inset:0;width:100%;height:100%;fill:none}
+.terminal-scene path {
+  stroke:currentColor;stroke-width:1.55;stroke-dasharray:1;opacity:0;
+  --run:330ms;animation:trace-panel var(--run) var(--delay) ease-out both;
+}
+.terminal-scene .feed {--run:335ms;stroke-width:1.35}
+.terminal-scene .rim {
+  transform-box:fill-box;transform-origin:center;stroke-width:2;
+  stroke-dasharray:12 5 2 5;animation:detach .36s ease-out both;
+}
+@keyframes detach {
+  from {transform:scale(.94);opacity:0}
+  28% {opacity:.85}
+  to {transform:scale(1.48);opacity:0}
+}
+.terminal-scene .tip-light {
+  stroke:var(--text);stroke-width:2.5;stroke-dasharray:.052 1;
+  animation-name:trace-tip;
+}
+@keyframes field-off {from{opacity:.23}to{opacity:0}}
+@keyframes trace-panel {
+  0% {stroke-dashoffset:1;opacity:.8}
+  60% {stroke-dashoffset:0;opacity:.95}
+  100% {stroke-dashoffset:0;opacity:0}
+}
+@keyframes trace-tip {
+  0% {stroke-dashoffset:.055;opacity:0}
+  12% {opacity:1}
+  60%,100% {stroke-dashoffset:-1;opacity:0}
+}
+.terminal-token {
+  position:absolute;top:0;left:0;display:grid;place-items:center;
+  text-align:center;isolation:isolate;opacity:0;background:currentColor;
+}
+.terminal-token::before {
+  content:"";position:absolute;inset:2px 2.5px;clip-path:inherit;z-index:-1;
+  background:linear-gradient(0deg,currentColor 0 4%,transparent 4% 96%,currentColor 96%),
+    color-mix(in srgb,currentColor 10%,var(--bg));
+}
+.terminal-token>div {
+  display:grid;gap:7px;place-items:center;width:78%;opacity:0;
+  font:500 clamp(13px,1.18vw,22px)/1.18 var(--display);
+}
+.terminal-token span:first-child {font:600 clamp(26px,2.4vw,44px)/1 var(--display)}
+.terminal-token span:nth-child(2) {color:var(--text);text-wrap:balance}
+.terminal-token span:nth-child(3) {font:500 clamp(14px,1.16vw,20px)/1 var(--mono);letter-spacing:.04em}
+@media (max-width:640px) {
+  .terminal-token>div {gap:4px;font-size:12px}
+  .terminal-token span:first-child {font-size:21px}
+  .terminal-token span:nth-child(3) {font-size:12px}
 }
 @media (prefers-reduced-motion:reduce),print {
-  .terminal-boot {display:none}
-  ::view-transition-group(root),::view-transition-old(root),::view-transition-new(root) {animation:none!important}
+  .terminal-boot,.terminal-scene {display:none}
 }
