@@ -20,8 +20,8 @@ const DAY = 86400000;
   DATA.deadlines = last;
 })();
 
-// финиш плана = finish самой поздней задачи
-const PROJECT_FINISH = DATA.tasks.reduce((m,t) => (t.finish && t.finish > m) ? t.finish : m, '');
+// Общий срок проекта задаётся отдельно от оперативных финишей Д1–Д5.
+const PROJECT_FINISH = DATA.meta.project_finish;
 
 function parseD(s){
   if (s instanceof Date) return s;
@@ -207,7 +207,7 @@ document.addEventListener('keydown', e => {
 // ---- горизонт гантта: квартал / полгода / весь план ----
 const ZOOM_KEY = 'vor_zoom';
 const ZOOM_MODES = ['quarter','half','full'];
-let zoomMode = 'half';
+let zoomMode = 'full';
 try{ const z = localStorage.getItem(ZOOM_KEY); if (ZOOM_MODES.includes(z)) zoomMode = z; }catch(e){}
 
 const PLAN_START_ISO = DATA.tasks.reduce((m,t) => (t.start && t.start < m) ? t.start : m, PROJECT_FINISH);
@@ -215,10 +215,11 @@ const MON_FULL = ['Январь','Февраль','Март','Апрель','М�
 const MON_SHORT = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
 
 function lastDayOfMonth(y,m){ return new Date(y, m+1, 0); }
-// quarter = текущий календарный квартал, half = текущее полугодие, full = от старта до финиша плана.
+// Весь план охватывает как крайний срок проекта, так и все задачи.
 // Окно целиком вне плана прижимается к его ближайшему краю.
 function computeRange(mode){
-  const planS = parseD(PLAN_START_ISO), planF = parseD(PROJECT_FINISH);
+  const planS = parseD(PLAN_START_ISO);
+  const planF = parseD(Object.values(DATA.deadlines).reduce((end,d)=>d>end?d:end, PROJECT_FINISH));
   const psM = new Date(planS.getFullYear(), planS.getMonth(), 1);
   const peM = lastDayOfMonth(planF.getFullYear(), planF.getMonth());
   if (mode === 'full') return [psM, peM];
@@ -260,7 +261,7 @@ function rangeTitle(){
 }
 setRange(zoomMode);
 
-// Plan display. The date comes from task finishes, not the baseline in meta.
+// Plan display.
 const unassigned = DATA.tasks.filter(t => !t._role);
 const instruments = document.getElementById('instruments');
 const routing = document.querySelector('.routing');
@@ -296,7 +297,7 @@ function initInstruments(){
   document.getElementById('dataDate').textContent = fmtY(DATA.meta.updated);
   instruments.innerHTML = `
     <div class="finish">
-      <div class="plate"><h2>Финиш плана</h2><i></i><b>PROD</b></div>
+      <div class="plate"><h2>Срок проекта</h2><i></i><b>SST</b></div>
       <time id="projFin" datetime="${PROJECT_FINISH}"><span class="sr">${finish}</span>${segmentDate(finish)}</time>
       <div class="start">Начало <b>${fmtY(PLAN_START_ISO)}</b></div>
     </div>
@@ -536,7 +537,7 @@ function deadlineLegendHtml(blocks, opts={}){
     const d=DATA.deadlines[b];
     h+='<span style="--key:'+BC[b]+'">Д'+b.slice(1)+' · '+fmt(d)+(within(d)?'':' вне карты')+'</span>';
   }
-  if (opts.projectFinish) h+='<span class="finish-key">Финиш '+fmtY(opts.projectFinish)+'</span>';
+  if (opts.projectFinish) h+='<span class="finish-key">Срок проекта '+fmtY(opts.projectFinish)+(within(opts.projectFinish)?'':' вне карты')+'</span>';
   return h+'</div>';
 }
 
@@ -554,7 +555,7 @@ function markers(blocks, finish){
     '<div class="vline '+type+'" aria-label="'+aria+'" style="--line:'+tone+';left:'+pct(d)+'%"></div>';
   for (const [d,bs] of dates){
     const end=d===finish;
-    const label=bs.map(b=>'Д'+b.slice(1)).join(' ')+(end?' Финиш плана':'')+' '+fmtY(d);
+    const label=[...bs.map(b=>'Д'+b.slice(1)),...(end?['Срок проекта']:[]),fmtY(d)].join(' ');
     result+=line(d,end?'proj':'dl',end?'var(--finish)':BC[bs[0]],label);
   }
   if (within(todayLocal())) result+=line(todayLocal(),'today','var(--late)','Сегодня '+fmtY(todayLocal()));

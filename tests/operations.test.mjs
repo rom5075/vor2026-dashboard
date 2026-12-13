@@ -11,20 +11,26 @@ const model = vm.createContext({DATA:data,Date});
 vm.runInContext(source.slice(0,source.indexOf('// ---- tabs ----')),model);
 vm.runInContext(read('weekly.js'),model);
 
-test('the last planned date includes the full local day and never goes negative',()=>{
-  const finish = new Date(2026,11,24);
+test('the project deadline is independent of the last scheduled task and D3 finish',()=>{
+  assert.equal(vm.runInContext('PROJECT_FINISH',model),'2027-02-26');
+  assert.equal(data.deadlines.B3,'2026-12-24');
+  assert.equal(data.tasks.map(t=>t.finish).sort().at(-1),'2026-12-24');
+});
+
+test('the countdown includes all of February 26 locally and stops at midnight',()=>{
+  const finish = vm.runInContext('parseD(PROJECT_FINISH)',model);
   for (const [now,days,clock,elapsed] of [
-    [new Date(2026,11,14,5,30),10,'18:30:00',false],
-    [new Date(2026,11,24),1,'00:00:00',false],
-    [new Date(2026,11,24,23,59,59,999),0,'00:00:01',false],
-    [new Date(2026,11,25),0,'00:00:00',true],
-    [new Date(2027,0,1),0,'00:00:00',true]
+    [new Date(2026,11,14,5,30),74,'18:30:00',false],
+    [new Date(2026,11,25),64,'00:00:00',false],
+    [new Date(2027,1,26),1,'00:00:00',false],
+    [new Date(2027,1,26,23,59,59,999),0,'00:00:01',false],
+    [new Date(2027,1,27),0,'00:00:00',true],
+    [new Date(2027,2,1),0,'00:00:00',true]
   ]){
     const value=model.deadlineParts(finish,now);
     assert.deepEqual({...value},{days,clock,elapsed});
   }
-  assert.equal(finish.getDate(),24);
-  assert.equal(vm.runInContext('PROJECT_FINISH',model),data.tasks.map(t=>t.finish).sort().at(-1));
+  assert.equal(model.isoLocal(finish),'2027-02-26');
 });
 
 test('both calendar arrangements include every task once, even without an assignee',()=>{
