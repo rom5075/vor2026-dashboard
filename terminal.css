@@ -1,0 +1,102 @@
+/* Two matching halves of a steel shutter. The lower half is turned through 180°. */
+.terminal-boot {
+  --cut:clamp(12px,3.8vmin,44px);
+  --rail:clamp(10px,2.4vmin,22px);
+  --signal:#ff912c;
+  position:fixed;inset:0;z-index:10000;width:100%;height:100%;
+  overflow:hidden;isolation:isolate;color:var(--signal);background:transparent;
+  font:500 14px/1 var(--mono);letter-spacing:.08em;text-align:center;
+}
+.terminal-boot .gate,.terminal-boot .shutter,.terminal-boot .shutter::before {
+  position:absolute;inset:0;
+}
+.terminal-boot .lower,.terminal-boot .boot-caption {transform:rotate(180deg)}
+.terminal-boot .shutter {
+  background:#ffa443;
+  clip-path:polygon(0 0,100% 0,100% calc(50% - var(--cut)),80% calc(50% - var(--cut)),
+    calc(80% - var(--cut)) 50%,calc(20% + var(--cut)) 50%,20% calc(50% + var(--cut)),0 calc(50% + var(--cut)));
+  animation:shutter-open 1.5s cubic-bezier(.63,0,.24,1) both;
+}
+.terminal-boot .shutter::before {
+  content:"";clip-path:inherit;transform:translateY(-2px);
+  background:
+    linear-gradient(90deg,transparent 9%,#f57b1f44 9% 9.1%,transparent 9.1% 90.9%,#f57b1f44 90.9% 91%,transparent 91%),
+    repeating-linear-gradient(0deg,#ff994703 0 1px,transparent 1px 4px),
+    radial-gradient(ellipse at 50% 50%,#28130d,#110b0a 50%,#090607 80%);
+}
+.terminal-boot .shutter::after {
+  content:"";position:absolute;left:-100px;right:0;height:var(--rail);
+  bottom:calc(50% + var(--cut) + 10px);
+  background:repeating-linear-gradient(-60deg,#ff6d17 0 9px,#120b09 9px 18px);
+  border-block:1px solid #fc73144d;
+  animation:shutter-rail 1.5s linear both;
+}
+.terminal-boot .boot-title,.terminal-boot .boot-caption {
+  position:absolute;bottom:calc(50% + var(--cut) + var(--rail) + 7vmin);left:0;right:0;
+  white-space:nowrap;line-height:1.15;
+}
+.terminal-boot .boot-title {
+  font:700 clamp(38px,11vmin,124px)/1.15 var(--display);
+  letter-spacing:-.03em;text-shadow:0 0 30px #fc73142e;
+}
+.terminal-boot .boot-title b {font-weight:500}
+.terminal-boot .boot-caption {
+  font-size:clamp(13px,2.3vmin,25px);color:#ffc480;word-spacing:.35em;
+}
+.terminal-boot .boot-caption::before,.terminal-boot .boot-caption::after {
+  content:"";display:inline-block;width:10vmin;height:1px;vertical-align:middle;
+  margin:0 3vmin;background:#914315;
+}
+.terminal-boot .boot-skip {
+  position:absolute;bottom:max(4vh,env(safe-area-inset-bottom));right:5vw;
+  font-size:12px;letter-spacing:.1em;text-transform:uppercase;
+  animation:boot-skip .65s linear both;
+}
+@keyframes shutter-open {
+  0%,30% {transform:translateY(0)}
+  39% {transform:translateY(-.65%)}
+  100% {transform:translateY(calc(-50% - var(--cut)))}
+}
+@keyframes shutter-rail {
+  to {transform:translateX(96px)}
+}
+@keyframes boot-skip {
+  0%,70% {opacity:.85}
+  100% {opacity:0}
+}
+
+/* The gap between the two clipped snapshots exposes a striped moving edge. */
+@media (prefers-reduced-motion:no-preference) {
+  ::view-transition {pointer-events:none}
+  ::view-transition-group(root) {animation-duration:.38s}
+  ::view-transition-image-pair(root) {
+    --width:clamp(12px,1.5vw,25px);
+    background:repeating-linear-gradient(-60deg,var(--accent) 0 7px,var(--panel) 7px 13px);
+  }
+  ::view-transition-old(root),::view-transition-new(root) {
+    mix-blend-mode:normal;animation:terminal-wipe .38s cubic-bezier(.55,.05,.22,1) both;
+  }
+  ::view-transition-old(root) {--side:100%;--gap:var(--width)}
+  ::view-transition-new(root) {--side:0%;--gap:0px}
+  /* The overview is the way home, from a tab or from the deadline page. */
+  :root:has(#mainContent[data-view=ov])::view-transition-old(root) {
+    --side:0%;--gap:0px;animation-direction:reverse;
+  }
+  :root:has(#mainContent[data-view=ov])::view-transition-new(root) {
+    --side:100%;--gap:var(--width);animation-direction:reverse;
+  }
+  @keyframes terminal-wipe {
+    from {
+      clip-path:polygon(var(--side) 0,calc(-28px + var(--gap)) 0,calc(-28px + var(--gap)) 36%,
+        calc(-100px + var(--gap)) 56%,calc(-100px + var(--gap)) 100%,var(--side) 100%);
+    }
+    to {
+      clip-path:polygon(var(--side) 0,calc(100% + 74px + var(--gap)) 0,calc(100% + 74px + var(--gap)) 36%,
+        calc(100% + 2px + var(--gap)) 56%,calc(100% + 2px + var(--gap)) 100%,var(--side) 100%);
+    }
+  }
+}
+@media (prefers-reduced-motion:reduce),print {
+  .terminal-boot {display:none}
+  ::view-transition-group(root),::view-transition-old(root),::view-transition-new(root) {animation:none!important}
+}

@@ -128,6 +128,18 @@ const tabsBlocks = document.getElementById('tabsBlocks');
 const tabsPeople = document.getElementById('tabsPeople');
 const tabsMain = document.getElementById('tabsMain');
 const panels = document.getElementById('panels');
+let requestedView;
+function changeView(id, after) {
+  requestedView = id;
+  const update = () => {
+    // A faster second click may arrive before the first snapshot is ready.
+    if (id !== requestedView) return;
+    activateTab(id);
+    after();
+  };
+  if (main.dataset.view !== id && window.vorTerminal) window.vorTerminal.switchView(update);
+  else update();
+}
 function addTab(id, label, opts={}){
   const t = document.createElement('button');
   t.type = 'button';
@@ -140,10 +152,9 @@ function addTab(id, label, opts={}){
   t.textContent = label;
   t.dataset.id = id;
   if (opts.color) t.style.setProperty('--tone', opts.color);
-  t.onclick = () => {
-    activateTab(id);
+  t.onclick = () => changeView(id, () => {
     if (main.getBoundingClientRect().top < 0) window.scrollTo(0,0);
-  };
+  });
   const host = opts.row === 'people' ? tabsPeople : opts.block ? tabsBlocks : tabsMain;
   host.appendChild(t);
   return t;
@@ -740,9 +751,13 @@ function revealTask(panel){
 
 function goToTask(panel,t){
   if (!Array.from(panel.querySelectorAll('.step')).some(el=>el.dataset.select===t.wbs)){
-    panel=blockPans[t.block];
-    activateTab(panel.id);
+    const target=blockPans[t.block];
+    changeView(target.id, () => inspectTask(target,t));
+    return;
   }
+  inspectTask(panel,t);
+}
+function inspectTask(panel,t){
   selectTask(panel,t);
   revealTask(panel);
   const inspector=panel.querySelector('.inspector');

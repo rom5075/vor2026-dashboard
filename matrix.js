@@ -25,6 +25,7 @@
       node.querySelector('small').textContent = note.textContent;
       node.dataset.tone = ['ok','warn','late'].find(t => note.classList.contains('status-' + t)) || 'plan';
     }
+    if (!panel.hidden) window.vorTerminal?.reveal(readout);
   }
 
   // Keep the summary in delivery order, the selector in numerical order.

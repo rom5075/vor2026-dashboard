@@ -8,7 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_FILES = {
     "index.html", "deadlines.html", "manifest.webmanifest", "sw.js",
-    "console.css", "dashboard.js", "theme.js",
+    "console.css", "dashboard.js", "theme.js", "terminal.js", "terminal.css",
     "operations.css", "weekly.js", "weekly.css", "matrix.js", "matrix.css",
     "favicon.ico", "favicon.svg", "favicon-16.png", "favicon-32.png",
     "apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png",

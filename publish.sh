@@ -13,7 +13,7 @@ fi
 # The project directory can contain private editor settings and working notes.
 # Only publish the site, its sources, documentation and tests.
 files=(VOR2026_team_map_v14_3.html index.html deadlines.html console.css \
-  operations.css weekly.js weekly.css matrix.js matrix.css \
+  terminal.js terminal.css operations.css weekly.js weekly.css matrix.js matrix.css \
   dashboard.js theme.js fonts/fonts.css fonts/{oswald,ibm-plex-mono}-{cyrillic,latin}.woff2 \
   fonts/{oswald,ibm-plex-mono}-OFL.txt favicon.svg favicon.ico favicon-{16,32}.png \
   apple-touch-icon.png icon-{192,512,maskable-512}.png sw.js manifest.webmanifest \

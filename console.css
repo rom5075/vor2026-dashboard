@@ -129,8 +129,6 @@ h2,.section-title{color:var(--accent)}
 [data-view=ov] .node-list .tab:hover{--outline:var(--text);background:transparent}
 @media(prefers-reduced-motion:no-preference){
   #wires path,.node-list .tab{transition:opacity .15s}
-  .panel.active{animation:appear .18s ease-out}
-  @keyframes appear{from{transform:translateY(3px);opacity:.65}to{transform:none;opacity:1}}
 }
 [data-view]:not([data-view=ov]) .console-top{display:block}
 [data-view]:not([data-view=ov]) :is(#instruments,.bank-label,.wiring,.node-title,.node-end,.measure,.person,.pins){display:none}
