@@ -1,7 +1,7 @@
 // Service worker дашборда VOR 2026: офлайн-копия страницы и статики.
 // HTML, стили и скрипты обновляются вместе с сайтом. Для шрифтов и иконок
 // используется фоновое обновление. При изменении ASSETS поднимайте VERSION.
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CACHE = 'vor2026-' + VERSION;
 const ASSETS = [
   './',
@@ -10,6 +10,14 @@ const ASSETS = [
   'console.css',
   'terminal.js',
   'terminal.css',
+  'motion.js',
+  'motion.css',
+  'playback.js',
+  'playback.css',
+  'release.js',
+  'release.css',
+  'command.js',
+  'command.css',
   'operations.css',
   'weekly.js',
   'weekly.css',

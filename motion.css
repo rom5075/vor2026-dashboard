@@ -1,0 +1,86 @@
+/* Thin registration marks behind the assignment map. */
+.magi-dial,.motion-scan,.motion-blueprint,.motion-task-out {pointer-events:none}
+.magi-dial {display:none}
+[data-view=ov] .routing[data-layout=geo]::after {display:none}
+[data-view=ov] .routing[data-layout=geo]::before {opacity:.4}
+:root:not([data-ambient=off]) [data-view=ov] .routing[data-layout=geo]>.magi-dial {
+  position:absolute;display:block;z-index:-1;
+  top:50%;left:50%;height:98%;width:auto;aspect-ratio:1;
+  transform:translate(-50%,-50%);fill:none;stroke:currentColor;
+  color:var(--accent);opacity:.64;
+}
+.magi-orbit {
+  transform-box:view-box;
+  transform-origin:center;
+}
+.magi-counter {color:var(--pale);stroke:currentColor;opacity:.72}
+@media (max-width:960px) {
+  :root:not([data-ambient=off]) [data-view=ov] .routing[data-layout=geo]>.magi-dial {
+    height:auto;width:min(87%,377px);opacity:.54;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .magi-orbit {animation:magi-turn 63s linear infinite}
+  .magi-counter {animation:magi-turn 42s linear infinite reverse}
+  .routing.tracing .magi-orbit,
+  .routing:has(.node-list .tab:is(:hover,:focus-visible)) .magi-orbit {animation-play-state:paused}
+}
+@keyframes magi-turn {to{transform:rotate(360deg)}}
+
+/* The beam and its copy of the active circuit share the same moving mask. */
+[data-view=ov] .routing {position:relative;--scan-brightness:1.55}
+[data-theme=light] [data-view=ov] .routing {--scan-brightness:.81}
+.motion-scan {
+  position:absolute;inset:0;overflow:hidden;z-index:3;isolation:isolate;
+  background:linear-gradient(90deg,transparent 46%,
+    color-mix(in srgb,var(--accent) 12%,transparent) 49.9%,
+    var(--pale) 50%,transparent 50.1%);
+  background-size:224% 100%;
+  mask-image:linear-gradient(90deg,transparent 45%,black 49.6% 50%,transparent 50.8%);
+  mask-size:224% 100%;
+  animation:magi-pass var(--sweep) linear both;
+}
+.motion-scan svg {
+  position:absolute;fill:none;--pulse-ink:var(--pale);stroke-width:2.6;
+  filter:drop-shadow(0 0 2px var(--accent));
+}
+@keyframes magi-pass {
+  from {mask-position:100% 0;background-position:100% 0}
+  to {mask-position:0 0;background-position:0 0}
+}
+
+/* Preserve the live inspector's geometry even while the old ticket is leaving. */
+.task-bay:has(.motion-transfer) {position:relative;overflow:clip}
+.motion-transfer {overflow:clip}
+.motion-transfer>.ticket {z-index:2}
+.task-bay>.motion-task-out {position:absolute;z-index:1;opacity:0}
+
+/* Reveal the new palette through a traced elevation of the visible screen. */
+.motion-blueprint {
+  position:fixed;inset:0;width:100%;height:100%;z-index:9100;
+  color:var(--accent);fill:none;stroke:currentColor;
+  background:radial-gradient(var(--soft) .9px,transparent 1px) center/18px 18px,var(--bg);
+  mask-image:linear-gradient(112deg,transparent 43%,black 57%);
+  mask-size:260% 100%;
+  animation:motion-paper .65s linear both;
+}
+.motion-blueprint path {
+  stroke-dasharray:1;stroke-width:1.35;
+  animation:motion-ink .25s cubic-bezier(.36,.1,.24,1) both;
+}
+.motion-blueprint .circuit {vector-effect:non-scaling-stroke;opacity:.52}
+@keyframes motion-paper {
+  from {background-color:var(--paper);mask-position:100% 0}
+  29% {mask-position:100% 0}
+  52% {background-color:var(--bg);opacity:1}
+  to {mask-position:0 0;opacity:0}
+}
+@keyframes motion-ink {
+  from {stroke-dashoffset:1}
+  to {stroke-dashoffset:0}
+}
+@media (prefers-reduced-motion:reduce), print {
+  .motion-scan,.motion-blueprint,.motion-task-out {display:none}
+  .magi-orbit {animation:none}
+}
+[data-ambient=off] .motion-scan {display:none}

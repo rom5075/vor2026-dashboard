@@ -14,7 +14,8 @@
   setTheme(saved);
   toggle.addEventListener('click', () => {
     const next = page.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    setTheme(next);
+    if (window.vorMotion) window.vorMotion.changeTheme(() => setTheme(next));
+    else setTheme(next);
     try { localStorage.setItem('vor_theme', next); } catch {}
   });
   window.addEventListener('storage', event => {

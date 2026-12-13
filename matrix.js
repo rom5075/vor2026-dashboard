@@ -15,6 +15,8 @@
     }
     const {row, name, tag} = current;
     readout.style.setProperty('--mx-unit', 'var(--b' + id.slice(1) + ')');
+    const release = document.getElementById('mxRelease');
+    release.href = (location.protocol === 'file:' ? 'index.html' : './') + '#release-B' + id.slice(1);
     readout.querySelector('#mxSubject').textContent = tag + ' / ' + name;
     readout.querySelector('.mx-hub').textContent = tag;
     for (const [plan, slot] of [['operational','own'], ['v14','basis'], ['client','client']]) {

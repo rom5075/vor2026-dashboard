@@ -195,6 +195,7 @@ function activateTab(id){
   zoomRow.hidden = !title;
   if (panel.querySelector(".step")) revealTask(panel);
   scrollGanttsToToday(panel);
+  window.dispatchEvent(new CustomEvent('vor:view', {detail:{id}}));
 }
 document.addEventListener('keydown', e => {
   const tab = e.target.closest('[role="tab"]');
@@ -446,7 +447,12 @@ function initMap(){
     node.dataset.block = b;
     node.setAttribute('aria-label', DATA.block_name[b]+', финиш '+fmtY(DATA.deadlines[b]));
     node.innerHTML = `<span class="unit">Д${b.slice(1)}</span><span class="node-title">${esc(title)}</span>
-      <span class="sector">${sectorNames[index]}</span><time class="node-end">${fmt(DATA.deadlines[b])}</time>`;
+      <span class="sector">${sectorNames[index]}</span><time class="node-end" title="Зависимости и сценарий задержки">${fmt(DATA.deadlines[b])}</time>`;
+    node.querySelector('.node-end').addEventListener('click', event => {
+      if (!window.vorRelease) return;
+      event.stopPropagation();
+      window.vorRelease.open(b);
+    });
   });
   PEOPLE_ORDER.forEach((k,i)=>{
     const p=DATA.people[k], node=document.getElementById('tab_'+personId(k));
@@ -542,7 +548,7 @@ function deadlineLegendHtml(blocks, opts={}){
   if (within(today)) h+='<span class="today-key">Сегодня '+fmt(today)+'</span>';
   for (const b of blocks){
     const d=DATA.deadlines[b];
-    h+='<span style="--key:'+BC[b]+'">Д'+b.slice(1)+' · '+fmt(d)+(within(d)?'':' вне карты')+'</span>';
+    h+='<button type="button" data-release="'+b+'" title="Путь до релиза Д'+b.slice(1)+'" style="--key:'+BC[b]+'">Д'+b.slice(1)+' · '+fmt(d)+(within(d)?'':' вне карты')+'</button>';
   }
   if (opts.projectFinish) h+='<span class="finish-key">Срок проекта '+fmtY(opts.projectFinish)+(within(opts.projectFinish)?'':' вне карты')+'</span>';
   return h+'</div>';
@@ -689,7 +695,8 @@ function renderDetail(panel,tasks,rows,view){
     </header>
     ${view.info}
     <section class="task-bay">
-      <div class="bay-head"><h2>Маршрут задач</h2><span>${sorted.length}</span></div>
+      <div class="bay-head"><h2>Маршрут задач</h2><span>${sorted.length}</span>
+        <button type="button" class="branch-key" data-release="task" title="Сценарий задержки выбранной задачи">До релиза</button></div>
       <div class="workbench">
         <ol class="route">${sorted.map(t=>`<li>
           <button type="button" class="step" data-select="${esc(t.wbs)}" style="--step:${BC[t.block]}">
@@ -719,6 +726,7 @@ function connections(title,tasks,current){
 }
 
 function selectTask(panel,t){
+  const finishMotion = window.vorMotion?.beforeTask(panel,t);
   panel.dataset.selected=t.wbs;
   const selected=panel.querySelector('.inspector');
   selected.style.setProperty('--task',BC[t.block]);
@@ -737,6 +745,7 @@ function selectTask(panel,t){
   for (const bar of panel.querySelectorAll('.gbar')){
     bar.classList.toggle('picked',bar.dataset.wbs===t.wbs);
   }
+  finishMotion?.();
 }
 
 function revealTask(panel){
@@ -764,6 +773,12 @@ function inspectTask(panel,t){
 panels.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if (!button) return;
+  if (button.dataset.release){
+    const t = byWbs[button.closest('.panel').dataset.selected];
+    if (button.dataset.release==='task') window.vorRelease.open(t.block,t.wbs);
+    else window.vorRelease.open(button.dataset.release);
+    return;
+  }
   if (button.dataset.target){
     const tab = document.getElementById('tab_'+button.dataset.target);
     tab.click();
@@ -892,7 +907,15 @@ document.addEventListener('click', e => {
     tipBar = b;
   } else if (tipBar) hideTip();
 });
-document.addEventListener('scroll', e => { if (tipBar && !e.target.classList?.contains('route')) hideTip(); }, true);
+document.addEventListener('scroll', e => {
+  if (!tipBar || e.target.classList?.contains('route')) return;
+  if (!tipBar.isConnected) {hideTip();return;}
+  // A click can land just before the browser delivers its scroll-into-view event.
+  const rect = tipBar.getBoundingClientRect();
+  const chart = tipBar.closest('.timeline').getBoundingClientRect();
+  if (rect.bottom < 0 || rect.top >= innerHeight || rect.right <= chart.left || rect.left >= chart.right) hideTip();
+  else placeTip(rect.left, rect.bottom + 4);
+}, true);
 
 scrollGanttsToToday(document);
 window.addEventListener('load', () => scrollGanttsToToday(document));

@@ -22,6 +22,7 @@ fi
 # Keep the Pages artifact explicit. A missing precached file breaks SW installation.
 cp deadlines.html console.css dashboard.js theme.js manifest.webmanifest sw.js \
    terminal.js terminal.css operations.css weekly.js weekly.css matrix.js matrix.css \
+   motion.css motion.js playback.css playback.js release.css release.js command.css command.js \
    favicon.ico favicon.svg favicon-16.png favicon-32.png apple-touch-icon.png \
    icon-192.png icon-512.png icon-maskable-512.png "$DESTINATION/"
 mkdir -p "$DESTINATION/fonts"

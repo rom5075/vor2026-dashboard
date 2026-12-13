@@ -18,6 +18,10 @@
 <link rel="stylesheet" href="terminal.css">
 <link rel="stylesheet" href="weekly.css">
 <link rel="stylesheet" href="operations.css">
+<link rel="stylesheet" href="motion.css">
+<link rel="stylesheet" href="playback.css">
+<link rel="stylesheet" href="release.css">
+<link rel="stylesheet" href="command.css">
 </head>
 <body>
 <script src="terminal.js"></script>
@@ -42,6 +46,7 @@
       <div class="board-head">
         <h2>Карта связей</h2>
         <span class="board-count" id="boardCount"></span>
+        <button type="button" class="branch-key" id="openRelease" title="Открыть зависимости и смоделировать задержку">До релиза</button>
         <div class="switch" role="group" aria-label="Расположение узлов">
           <button type="button" class="view-key" data-map-mode="geo" aria-pressed="true">Схема</button>
           <button type="button" class="view-key" data-map-mode="list" aria-pressed="false">Список</button>
@@ -62,6 +67,7 @@
       </div>
     </div>
     <div id="traceReadout" class="trace-readout"></div>
+    <div id="playback"></div>
     </div>
   </section>
   <div id="zoomRow" class="switch" role="group" aria-label="Горизонт диаграммы Ганта">
@@ -79,5 +85,9 @@ const DATA = {"tasks":[{"uid":"16","wbs":"1.1.2.1","block":"B1","name":"Analysis
 </script>
 <script src="weekly.js"></script>
 <script src="dashboard.js"></script>
+<script src="motion.js"></script>
+<script src="playback.js"></script>
+<script src="release.js"></script>
+<script src="command.js"></script>
 </body>
 </html>
