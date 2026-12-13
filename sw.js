@@ -1,12 +1,22 @@
 // Service worker дашборда VOR 2026: офлайн-копия страницы и статики.
-// Страница отдаётся network-first (онлайн всегда свежая, офлайн — из кэша),
-// статика — из кэша с фоновым обновлением, поэтому менять VERSION при каждой
-// публикации не нужно; поднимайте её только при изменении списка ASSETS.
-const VERSION = 'v2';
+// HTML, стили и скрипты обновляются вместе с сайтом. Для шрифтов и иконок
+// используется фоновое обновление. При изменении ASSETS поднимайте VERSION.
+const VERSION = 'v3';
 const CACHE = 'vor2026-' + VERSION;
 const ASSETS = [
   './',
+  'index.html',
   'deadlines.html',
+  'console.css',
+  'dashboard.js',
+  'theme.js',
+  'fonts/fonts.css',
+  'fonts/oswald-cyrillic.woff2',
+  'fonts/oswald-latin.woff2',
+  'fonts/ibm-plex-mono-cyrillic.woff2',
+  'fonts/ibm-plex-mono-latin.woff2',
+  'fonts/oswald-OFL.txt',
+  'fonts/ibm-plex-mono-OFL.txt',
   'manifest.webmanifest',
   'favicon.svg',
   'favicon.ico',
@@ -36,16 +46,22 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
 
-  // Навигация: сеть в приоритете, каждая страница кэшируется под своим URL.
-  if (req.mode === 'navigate') {
+  // Не смешиваем новый HTML со старыми версиями CSS и JS при обновлении.
+  const page = req.mode === 'navigate';
+  if (page || /\.(css|js)$/.test(new URL(req.url).pathname)) {
     e.respondWith(
-      fetch(req).then(r => {
+      fetch(req).then(async r => {
         if (r && r.ok) {
           const copy = r.clone();
-          caches.open(CACHE).then(c => c.put(req, copy));
+          await caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
         }
         return r;
-      }).catch(() => caches.match(req).then(hit => hit || caches.match('./')))
+      }).catch(async () => {
+        const hit = await caches.match(req);
+        if (hit) return hit;
+        if (page) return caches.match('./');
+        return Response.error();
+      })
     );
     return;
   }

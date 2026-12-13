@@ -19,9 +19,13 @@ if [ ! -f "deadlines.html" ]; then
   echo "No deadlines HTML found" >&2
   exit 1
 fi
-cp "deadlines.html" "$DESTINATION/deadlines.html"
-
-for asset in favicon.ico favicon.svg favicon-16.png favicon-32.png apple-touch-icon.png robots.txt \
-             manifest.webmanifest sw.js icon-192.png icon-512.png icon-maskable-512.png; do
-  [ -f "$asset" ] && cp "$asset" "$DESTINATION/"
-done
+# Keep the Pages artifact explicit. A missing precached file breaks SW installation.
+cp deadlines.html console.css dashboard.js theme.js manifest.webmanifest sw.js \
+   favicon.ico favicon.svg favicon-16.png favicon-32.png apple-touch-icon.png \
+   icon-192.png icon-512.png icon-maskable-512.png "$DESTINATION/"
+mkdir -p "$DESTINATION/fonts"
+cp fonts/fonts.css fonts/{oswald,ibm-plex-mono}-{cyrillic,latin}.woff2 \
+   fonts/{oswald,ibm-plex-mono}-OFL.txt "$DESTINATION/fonts/"
+if [ -f robots.txt ]; then
+  cp robots.txt "$DESTINATION/"
+fi
