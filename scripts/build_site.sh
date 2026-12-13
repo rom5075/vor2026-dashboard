@@ -21,6 +21,7 @@ if [ ! -f "deadlines.html" ]; then
 fi
 # Keep the Pages artifact explicit. A missing precached file breaks SW installation.
 cp deadlines.html console.css dashboard.js theme.js manifest.webmanifest sw.js \
+   operations.css weekly.js weekly.css matrix.js matrix.css \
    favicon.ico favicon.svg favicon-16.png favicon-32.png apple-touch-icon.png \
    icon-192.png icon-512.png icon-maskable-512.png "$DESTINATION/"
 mkdir -p "$DESTINATION/fonts"

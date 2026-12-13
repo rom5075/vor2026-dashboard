@@ -1,0 +1,97 @@
+/* Weekly work and dependency transfers. One column per local calendar day. */
+#now .wk-strip,#now .kpi,#now .wk-console,#now .wk-days,#now .wk-band,#now .wk-taskhead,#now .wk-merge,#now .wk-edge{display:grid}
+#now .wk-strip{grid-template-columns: minmax(175px,20%) 1fr;margin:12px 0;gap:4px}
+#now .wk-strip h2{display:grid;align-content:center;padding:10px 16px;color:var(--ink);background:var(--accent);font:500 15px/1.2 var(--display);clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%)}
+#now .wk-strip h2 time{font:600 clamp(24px,2.4vw,36px)/1.25 var(--display);letter-spacing:.01em}
+#now .kpi{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:0 10px 0 0}
+#now .wk-meter{display:grid;align-content:center;justify-items:center;gap:6px;position:relative;padding:10px 3px;text-align:center;text-transform:uppercase;font:500 14px/1.25 var(--display);color:var(--muted)}
+#now .wk-meter::before{content:'';position:absolute;inset:0 -8px;background:var(--panel);border-bottom:3px solid var(--signal);clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%)}
+#now .wk-meter span{position:relative}
+#now .wk-meter .n{color:var(--signal);font:600 clamp(28px,2.7vw,40px)/1.1 var(--display)}
+#now .n small{font-size:.54em}
+#now .wk-console{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:14px;align-items:start}
+#now .wk-console section,#now .wk-history{padding:0 14px 14px;border:1px solid var(--border);background:var(--card)}
+#now .wk-heading,#now .wk-options,#now .wk-ends,#now .wk-who,#now .wk-tools,#now .wk-hide,#now .wk-tools label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#now .wk-heading{margin:0 -14px 12px;padding-right:12px;border-bottom:1px solid var(--border);color:var(--pale);font:500 13px/1.25 var(--mono);text-transform:uppercase}
+#now .wk-heading h3{margin:0;padding:6px 25px 6px 14px;background:var(--accent);clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%);color:var(--ink);font:600 19px/1.3 var(--display);letter-spacing:.06em}
+#now .wk-heading::before{content:'';height:13px;color:var(--border);background:var(--stripe);flex:1;order:1}
+#now .wk-heading :last-child{order:2}
+#now .wk-days,#now .wk-band{grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+#now .wk-days time{padding:4px 0;text-align:center;font:500 21px/1.2 var(--display);background:var(--track)}
+#now .wk-days span{display:block;color:var(--muted);font:500 12px/1.35 var(--mono);text-transform:uppercase}
+#now .wk-days time:first-child,#now .wk-days time:first-child span{color:var(--ink);background:var(--ok)}
+#now .wk-phase h4{margin:16px 0 8px;color:var(--warn);font:500 16px/1.3 var(--display);text-transform:uppercase;letter-spacing:.045em}
+#now .wk-phase.active h4{color:var(--ok)}
+#now .taskrow{display:block;border:0;border-bottom:1px solid var(--soft);background:var(--panel);padding:10px 0;overflow-wrap:anywhere}
+#now .taskrow+.taskrow{margin-top:8px}
+#now .wk-taskhead{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding-right:8px}
+#now .wk-taskhead strong{font:500 17px/1.24 var(--display)}
+#now .wk-unit{display:inline-block;padding:3px 9px 3px 5px;color:var(--ink);background:var(--unit);font:600 14px/1.15 var(--display);clip-path:polygon(0 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%)}
+#now .wk-taskhead .wk-unit{padding:6px 11px 6px 8px;font-size:17px}
+#now .wk-hide,#now .wk-tools label{min-height:32px;cursor:pointer;gap:5px;color:var(--muted);font-size:13px}
+#now input[type=checkbox]{width:19px;height:19px;cursor:pointer;margin:0;accent-color:var(--accent)}
+#now .wk-hide:hover,#now .wk-tools label:hover{color:var(--accent)}
+#now .wk-who,#now .wk-options,#now .wk-deps{padding:0 9px;font:400 12px/1.5 var(--mono);color:var(--muted)}
+#now .wk-who{margin-top:9px;justify-content:space-between;row-gap:2px;color:var(--signal)}
+#now .wk-who b{font:600 14px/1.3 Arial,sans-serif;color:var(--text)}
+#now .wk-band{margin:9px 0 6px}
+#now .wk-band i{height:9px;background:var(--soft)}
+#now .wk-band .planned{background:var(--signal);clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)}
+#now .wk-options{justify-content:space-between;margin:5px 0}
+#now .wk-deps{font:13px/1.45 Arial,sans-serif}
+#now .wk-trace,#now #nowClearHidden{font:500 14px/1.25 var(--display);padding:5px 9px;color:var(--accent);border:1px solid var(--border)}
+#now .wk-trace:hover,#now .wk-trace[aria-pressed=true],#now #nowClearHidden:enabled:hover{background:var(--accent);color:var(--ink)}
+#now .wk-ends{font:500 13px/1.2 var(--mono);text-transform:uppercase;color:var(--muted);justify-content:space-between;margin:16px 0 6px}
+#now .wk-merge{grid-template-columns:minmax(0,1fr) 32px minmax(0,.84fr);align-items:center}
+#now .wk-merge+.wk-merge{margin-top:6px;padding-top:6px;border-top:1px solid var(--soft)}
+#now .wk-edge{grid-template-columns:30px minmax(0,1fr) 14px;align-items:center}
+#now .wk-edge .wk-hide span{display:none}
+#now .wk-terminal{overflow-wrap:anywhere;margin:4px 0;padding:9px 10px;background:var(--panel);border-block:1px solid var(--border);font-size:14px;line-height:1.35}
+#now .wk-terminal>div{display:flex;align-items:center;gap:6px}
+#now .wk-terminal span{display:block;margin:6px 0 3px;color:var(--wire);font:500 12px/1.35 var(--mono)}
+#now .wk-terminal small{display:block;color:var(--muted);font-size:13px}
+#now .wk-src{border-left:2px solid var(--wire);clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
+#now .wk-dest{border-color:var(--wire);border-right:4px solid var(--wire);background:color-mix(in srgb,var(--wire) 12%,var(--card));clip-path:polygon(0 10px,10px 0,100% 0,100% 100%,10px 100%,0 calc(100% - 10px))}
+/* Every incoming task meets the same vertical line. Only the outer half-segments are trimmed. */
+#now .wk-branch{position:relative;align-self:stretch}
+#now .wk-branch::before,#now .wk-branch::after{content:'';position:absolute;right:0;background:var(--wire)}
+#now .wk-branch::before{top:calc(50% - 1px);left:0;height:2px}
+#now .wk-branch::after{top:0;bottom:0;width:2px}
+#now .wk-edge:first-child .wk-branch::after{top:50%}
+#now .wk-edge:last-child .wk-branch::after{bottom:50%}
+#now .wk-point{height:16px;background:var(--wire);clip-path:polygon(0 43%,calc(100% - 11px) 43%,calc(100% - 11px) 0,100% 50%,calc(100% - 11px) 100%,calc(100% - 11px) 57%,0 57%)}
+#now .wk-key,#now .wk-none,#now .wk-tools{margin:12px 0 0;font-size:13px;color:var(--muted)}
+#now .wk-none{padding:12px;background:var(--panel)}
+#now .wk-tools{gap:6px 18px;margin:14px 0}
+#now .wk-tools label{color:var(--text);font-size:14px}
+#now .wk-history{padding-block:10px;margin-top:14px}
+#now .wk-history summary{color:var(--accent);font:500 17px/1.4 var(--display);text-transform:uppercase}
+#now .wk-history details{margin-top:9px;border-top:1px solid var(--soft);padding-top:8px}
+#now .wk-history details summary{color:var(--pale);font-size:16px;text-transform:none}
+#now .wk-history details[open] summary{margin-bottom:8px}
+#now .hidden-item{opacity:.72}
+@media(max-width:930px){
+  #now .wk-console{grid-template-columns:minmax(0,1fr)}
+  #now .wk-meter{font-size:12px}
+}
+@media(max-width:720px){
+  #now .wk-strip{grid-template-columns:minmax(0,1fr)}
+  #now .wk-strip h2{display:flex;align-items:center;justify-content:space-between;padding:5px 23px 5px 10px}
+  #now .kpi{margin:0 4px;gap:2px}
+  #now .wk-meter{padding:6px 3px 10px;font-size:clamp(10px,2.7vw,13px);align-content:start}
+  #now .wk-meter::before{inset:0 -3px;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+  #now .wk-meter .n{font-size:24px}
+}
+@media(max-width:540px){
+  #now .wk-console section,#now .wk-history{padding-inline:8px}
+  #now .wk-heading{margin-inline:-8px;padding-right:6px;font-size:11px}
+  #now .wk-heading h3{font-size:17px;padding-left:9px}
+  #now .wk-taskhead .wk-hide span{display:none}
+  #now .wk-merge{grid-template-columns:minmax(0,1fr) 17px minmax(0,.82fr)}
+  #now .wk-edge{grid-template-columns:24px minmax(0,1fr) 6px}
+  #now .wk-terminal{padding:8px 6px;font-size:13px}
+  #now .wk-terminal span{font-size:11px}
+  #now .wk-terminal small{font-size:12px}
+  #now .wk-terminal>div{display:block}
+  #now .wk-terminal .wk-unit{margin-right:4px}
+}

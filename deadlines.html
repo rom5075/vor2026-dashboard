@@ -12,6 +12,8 @@
 <meta name="theme-color" content="#090607">
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="console.css">
+<link rel="stylesheet" href="matrix.css">
+<script defer src="matrix.js"></script>
 </head>
 <body>
 <div class="page">
@@ -27,16 +29,46 @@
   </div>
 </header>
 <script src="theme.js"></script>
-  <div class="matrix-title">
-    <h2>Сроки выхода на Prod</h2>
-    <span>Оперативный план / v14 / SST</span>
-  </div>
+<main class="matrix">
+  <section id="comparison" aria-labelledby="compareTitle" hidden>
+    <div class="matrix-title">
+      <h2 id="compareTitle">Сроки выхода на Prod</h2>
+      <a href="#summary">Все сроки ↓</a>
+    </div>
+    <div class="mx-screen">
+      <div id="mxKeys" role="group" aria-label="Сравнить сроки доработки"></div>
+      <div id="mxReadout" aria-live="polite" aria-atomic="true">
+        <h3 id="mxSubject"></h3>
+        <div class="mx-field">
+          <svg class="mx-bus" aria-hidden="true" viewBox="0 0 1000 400" preserveAspectRatio="none">
+            <path d="M500 112V228 M500 228L415 315H270 M500 228L585 315H730"/>
+            <path class="mx-side" d="M500 75H244L178 141H16V190 M500 75H756L822 141H984V190"/>
+            <path class="mx-rail" d="M500 62H238L172 128H36 M500 62H762L828 128H964"/>
+          </svg>
+          <div class="mx-ring" aria-hidden="true"></div>
+          <div class="mx-hub" aria-hidden="true"></div>
+          <div class="mx-node mx-own">
+            <span>Оперативный план</span>
+            <strong></strong><small></small>
+          </div>
+          <div class="mx-node mx-basis">
+            <span>Руководству · v14</span>
+            <strong></strong><small></small>
+          </div>
+          <div class="mx-node mx-client">
+            <span>Клиент · SST</span>
+            <strong></strong><small></small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
   <section class="alerts" aria-label="Критические оговорки">
     <div class="alert alert-critical"><strong>Д1 · Резерва нет</strong> 29.10.2026 = клиентский срок. Д4 и Д5 сдали досрочно, часть Д1 уже готова. Оставшиеся работы по БД сократили на 10 рабочих дней. Любая задержка приведёт к просрочке.</div>
     <div class="alert alert-stale"><strong>Д2 и Д3 · Нужен пересчёт</strong> План не учитывает уход Java-разработчика. Даты считаются устаревшими до пересчёта и могут сдвинуться на более поздний срок.</div>
   </section>
 
-  <main>
+    <h2 id="summary">Все сроки по трём планам</h2>
     <div class="ledger">
       <table class="deadline-table" aria-describedby="sourceNotes">
         <caption>Финиш доработок VOR 2026 на Prod по трём версиям плана</caption>
@@ -50,19 +82,19 @@
         </thead>
         <tbody>
           <tr data-block="D2">
-            <td><span class="work-id">Д2</span><div class="work-name">External Inspection<br>Data Integrity Check</div></td>
+            <td><span class="work-id">Д2</span><span class="work-name">External Inspection<br>Data Integrity Check</span></td>
             <td data-plan="operational" data-label="Оперативный план"><span class="date">16.10.2026</span><span class="plan-note">Прогноз до пересчёта</span></td>
             <td data-plan="v14" data-label="Руководству v14"><span class="date">16.10.2026</span><span class="status status-warn">0 дн · запаса нет</span></td>
             <td data-plan="client" data-label="Клиент SST"><span class="date">29.12.2026</span><span class="status status-ok">+74 дн · запас</span></td>
           </tr>
           <tr data-block="D1">
-            <td><span class="work-id">Д1</span><div class="work-name">Update Displacement<br>Generation Logic</div></td>
+            <td><span class="work-id">Д1</span><span class="work-name">Update Displacement<br>Generation Logic</span></td>
             <td data-plan="operational" data-label="Оперативный план"><span class="date">29.10.2026</span><span class="plan-note">Срок совпадает с клиентским</span></td>
             <td data-plan="v14" data-label="Руководству v14"><span class="date">21.10.2026</span><span class="status status-warn">+8 дн · просрочка</span></td>
             <td data-plan="client" data-label="Клиент SST"><span class="date">29.10.2026</span><span class="status status-warn">0 дн · запаса нет</span></td>
           </tr>
           <tr data-block="D3">
-            <td><span class="work-id">Д3</span><div class="work-name">Development of Anomaly<br>Archiving Mechanism</div></td>
+            <td><span class="work-id">Д3</span><span class="work-name">Development of Anomaly<br>Archiving Mechanism</span></td>
             <td data-plan="operational" data-label="Оперативный план"><span class="date">24.12.2026</span><span class="plan-note">Прогноз до пересчёта</span></td>
             <td data-plan="v14" data-label="Руководству v14"><span class="date">01.12.2026</span><span class="status status-late">+23 дн · просрочка</span></td>
             <td data-plan="client" data-label="Клиент SST"><span class="date">26.02.2027</span><span class="status status-ok">+64 дн · запас</span></td>
@@ -87,20 +119,14 @@
           </thead>
           <tbody>
             <tr data-block="D4" data-status="done">
-              <td>
-                <div class="work-head"><span class="work-id">Д4</span><span class="done-badge">Выполнено</span></div>
-                <div class="work-name">Procedure Execution Status<br>(Confirm Inspection Block)</div>
-              </td>
-              <td data-plan="operational" data-label="Оперативный план"><span class="date">18.08.2026</span><span class="plan-note">Сдано</span></td>
+              <td><span class="work-id">Д4</span><span class="work-name">Procedure Execution Status<br>(Confirm Inspection Block)</span></td>
+              <td data-plan="operational" data-label="Оперативный план"><span class="date">18.08.2026</span><span class="plan-note">Сдано · плановая дата</span></td>
               <td data-plan="v14" data-label="Руководству v14"><span class="date">14.08.2026</span><span class="status status-warn">+4 дн · просрочка</span></td>
               <td data-plan="client" data-label="Клиент SST"><span class="date">24.09.2026</span><span class="status status-ok">+37 дн · запас</span></td>
             </tr>
             <tr data-block="D5" data-status="done">
-              <td>
-                <div class="work-head"><span class="work-id">Д5</span><span class="done-badge">Выполнено</span></div>
-                <div class="work-name">Freespan Length Calculation<br>Upload Mechanism</div>
-              </td>
-              <td data-plan="operational" data-label="Оперативный план"><span class="date">27.08.2026</span><span class="plan-note">Сдано</span></td>
+              <td><span class="work-id">Д5</span><span class="work-name">Freespan Length Calculation<br>Upload Mechanism</span></td>
+              <td data-plan="operational" data-label="Оперативный план"><span class="date">27.08.2026</span><span class="plan-note">Сдано · плановая дата</span></td>
               <td data-plan="v14" data-label="Руководству v14"><span class="date">25.08.2026</span><span class="status status-warn">+2 дн · просрочка</span></td>
               <td data-plan="client" data-label="Клиент SST"><span class="date">29.09.2026</span><span class="status status-ok">+33 дн · запас</span></td>
             </tr>

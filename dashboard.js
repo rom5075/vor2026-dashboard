@@ -21,7 +21,7 @@ const DAY = 86400000;
 })();
 
 // финиш плана = finish самой поздней задачи
-const PROJECT_FINISH = DATA.tasks.reduce((m,t) => (t.finish && t.finish > m) ? t.finish : m, '2026-07-01');
+const PROJECT_FINISH = DATA.tasks.reduce((m,t) => (t.finish && t.finish > m) ? t.finish : m, '');
 
 function parseD(s){
   if (s instanceof Date) return s;
@@ -87,6 +87,40 @@ function isCrossPerson(a, b){
   return a && b && a._fio !== b._fio;
 }
 
+const hoursOf = tasks => tasks.reduce((sum,t) => sum + t.work, 0);
+const pad = n => String(n).padStart(2,'0');
+const initials = name => name.split(' ').map((s,i) => i ? s[0]+'.' : s).join(' ');
+const personId = k => 'p_'+k.replace(/\s/g,'_');
+const sectorNames = ['Displacement Logic','Data Integrity','Anomaly Archiving','Procedure Status','Freespan Length'];
+
+// The plan specifies a local day, inclusive of its last second.
+function deadlineParts(finish, now){
+  const next = new Date(finish.getFullYear(), finish.getMonth(), finish.getDate()+1);
+  const seconds = Math.max(0, Math.ceil((next - now) / 1000));
+  return {
+    days: Math.floor(seconds/86400),
+    clock: [Math.floor(seconds/3600)%24, Math.floor(seconds/60)%60, seconds%60].map(pad).join(':'),
+    elapsed: seconds===0
+  };
+}
+
+const byDate = (a,b) => a.start.localeCompare(b.start) || a.wbs.localeCompare(b.wbs,'en',{numeric:true});
+function crewRows(tasks){
+  const rows=PEOPLE_ORDER.map(k=>{
+    const p=DATA.people[k];
+    return {label:esc(p.fio),sub:p.role,target:personId(k),tasks:tasks.filter(t=>t._role===k).sort(byDate)};
+  }).filter(r=>r.tasks.length);
+  const none=tasks.filter(t=>!t._role).sort(byDate);
+  if (none.length) rows.push({label:'Без исполнителя',sub:'Задач · '+none.length+' / '+hoursOf(none)+' ч',tasks:none});
+  return rows;
+}
+function projectRows(tasks){
+  return BLOCKS.map((b,i)=>({
+    label:`<span style="color:${BC[b]}">Д${b.slice(1)} · ${fmt(DATA.deadlines[b])}</span>`,
+    sub:sectorNames[i],target:'blk_'+b,tasks:tasks.filter(t=>t.block===b).sort(byDate)
+  })).filter(r=>r.tasks.length);
+}
+
 // ---- tabs ----
 const main = document.getElementById('mainContent');
 const zoomRow = document.getElementById('zoomRow');
@@ -127,6 +161,7 @@ function addPanel(id){
 }
 function activateTab(id){
   main.dataset.view = id;
+  updateCountdown();
   document.querySelectorAll('.tab[data-id]').forEach(x => {
     const on = x.dataset.id===id;
     x.classList.toggle('active', on);
@@ -151,6 +186,7 @@ function activateTab(id){
   const title = panel.querySelector('.chart-head');
   if (title) title.append(zoomRow);
   zoomRow.hidden = !title;
+  if (panel.querySelector(".step")) revealTask(panel);
   scrollGanttsToToday(panel);
 }
 document.addEventListener('keydown', e => {
@@ -225,10 +261,6 @@ function rangeTitle(){
 setRange(zoomMode);
 
 // Plan display. The date comes from task finishes, not the baseline in meta.
-const hoursOf = tasks => tasks.reduce((sum,t) => sum + t.work, 0);
-const pad = n => String(n).padStart(2,'0');
-const initials = name => name.split(' ').map((s,i) => i ? s[0]+'.' : s).join(' ');
-const personId = k => 'p_'+k.replace(/\s/g,'_');
 const unassigned = DATA.tasks.filter(t => !t._role);
 const instruments = document.getElementById('instruments');
 const routing = document.querySelector('.routing');
@@ -258,8 +290,9 @@ function segmentDate(date){
   return '<svg class="segdate" aria-hidden="true" viewBox="0 0 '+(x+2)+' 68"><g transform="translate(7 0) skewX(-5)">'+digits+'</g></svg>';
 }
 
-function initMap(){
+function initInstruments(){
   const finish = fmtY(PROJECT_FINISH);
+  const finalDay = parseD(PROJECT_FINISH);
   document.getElementById('dataDate').textContent = fmtY(DATA.meta.updated);
   instruments.innerHTML = `
     <div class="finish">
@@ -267,32 +300,139 @@ function initMap(){
       <time id="projFin" datetime="${PROJECT_FINISH}"><span class="sr">${finish}</span>${segmentDate(finish)}</time>
       <div class="start">Начало <b>${fmtY(PLAN_START_ISO)}</b></div>
     </div>
-    <div class="readings">
-      <div><b>${DATA.tasks.length}</b><span>Задач</span></div>
-      <div><b>${hoursOf(DATA.tasks).toLocaleString('ru-RU')}</b><span>Плановых часов</span></div>
+    <div class="countdown">
+      <div class="plate"><h2 id="countLabel">До финиша</h2><i></i><b aria-hidden="true">T−</b></div>
+      <div role="timer" aria-labelledby="countLabel" class="timer">
+        <span id="daysLeft"></span><small>дн.</small><span id="clockTime"></span>
+      </div>
+      <div class="clock-note">До конца ${fmt(PROJECT_FINISH)} · местное время</div>
     </div>
-    <a class="risk" href="deadlines.html"><span>Д1</span><strong>Резерва нет</strong><i></i></a>`;
-  const paths = [];
+    <div class="signals">
+      <a href="deadlines.html#D1"><b>Д1</b><span>Нет резерва</span><i></i></a>
+      <a href="deadlines.html#D2"><b>Д2</b><span>Нужен пересчёт</span><i></i></a>
+      <a href="deadlines.html#D3"><b>Д3</b><span>Нужен пересчёт</span><i></i></a>
+    </div>`;
+  const days = document.getElementById('daysLeft');
+  const clock = document.getElementById('clockTime');
+  const label = document.getElementById('countLabel');
+  let timer;
+  function tick(){
+    clearTimeout(timer);
+    if (document.hidden || main.dataset.view!=='ov') return;
+    const now = new Date();
+    const left = deadlineParts(finalDay, now);
+    const title = left.elapsed ? 'Дата прошла' : 'До финиша';
+    if (label.textContent!==title) label.textContent=title;
+    if (days.textContent!==pad(left.days)) days.textContent=pad(left.days);
+    if (clock.textContent!==left.clock) clock.textContent=left.clock;
+    if (!left.elapsed) timer=setTimeout(tick,1000-now.getMilliseconds());
+  }
+  document.addEventListener('visibilitychange',tick);
+  window.addEventListener('pageshow',tick);
+  return tick;
+}
+
+const mapPoints = [[600,180],[444,98],[756,98],[444,262],[756,262]];
+const narrowMap = matchMedia('(max-width:960px)');
+const phonePoints = [[180,270],[78,210],[282,210],[78,330],[282,330]];
+const traceReadout = document.getElementById('traceReadout');
+
+function placeNode(node,x,y,width,height){
+  node.style.setProperty('--x',100*x/width+'%');
+  node.style.setProperty('--y',100*y/height+'%');
+}
+
+// On narrow displays the two banks face each other vertically. Route the
+// longer links along the outer rails, clear of the project labels.
+function phonePath(index,i){
+  const top=i<3, col=i%3, dir=top?1:-1;
+  const source=63+col*117+(index-2)*9;
+  const y=top?111:429;
+  const port='M'+source+' '+y;
+  const target=phonePoints[index];
+  if (!index || top===(index<=2)){
+    const x=target[0]+(col-1)*25;
+    const track=y+dir*27;
+    return `${port} V${track-9*dir} C${source} ${track+24*dir} ${x} ${track-8*dir} ${x} ${track+36*dir} V${target[1]-dir*43}`;
+  }
+  const side=target[0]<180?1:-1;
+  const rail=180-side*(175-5*col), track=y+dir*(19+col*5);
+  const stop=target[1]+(col-1)*8;
+  return `${port} V${track-dir*5} l${-side*5} ${dir*5} H${rail+side*5} l${-side*5} ${dir*5} V${stop-dir*6} l${side*6} ${dir*6} H${target[0]-side*45}`;
+}
+
+// Route from the left bank in a 1200 × 360 coordinate system. Mirror the
+// right bank so that all five inputs stay separated at each crew terminal.
+function circuitPath(index,i){
+  const row = i%3, right = i>=3;
+  const y = 60+120*row+(index-2)*9;
+  const port = 'M'+(row===1?227:257)+' '+y;
+  const x = 278+row*14;
+  if (!index){
+    const target = 170+row*10;
+    return `${port} H${x-4} L${x+30} ${target} H512`;
+  }
+  const lower = index>=3;
+  const near = (index%2===1)!==right;
+  if (near){
+    const target = (lower?262:98)+(row-1)*11;
+    const bend = x+(lower?8:26);
+    return `${port} H${bend-18} C${bend+24} ${y} ${bend-18} ${target} ${bend+24} ${target} H365`;
+  }
+  // Opposite-side routes travel in reserved tracks above or below the cells.
+  const sign = lower?-1:1;
+  const lane = 6+row*5+(right?15:0);
+  const track = lower?360-lane:lane;
+  const via = lower?324-row*12:284+row*12;
+  const end = 704+row*16+(right?56:0);
+  const dy = Math.min(7,Math.abs(y-track)/2);
+  return `${port} H${via-6} L${via} ${y-sign*dy} V${track+sign*dy} L${via+dy} ${track} H${end-8} L${end} ${track+sign*8} V${lower?320:40}`;
+}
+
+function renderWires(layout){
+  const geo=layout==='geo';
+  const narrow=narrowMap.matches;
+  routing.dataset.layout=layout;
+  for (const key of document.querySelectorAll('[data-map-mode]')){
+    key.setAttribute('aria-pressed',String(key.dataset.mapMode===layout));
+  }
+  const size=narrow?[360,540]:[1200,360];
+  const route=narrow?phonePath:circuitPath;
+  wires.setAttribute('viewBox',geo?'0 0 '+size.join(' '):'0 0 100 100');
+  const lines=[];
+  PEOPLE_ORDER.forEach((k,i)=>{
+    const node=document.getElementById('tab_'+personId(k));
+    const x=i%3===1?126:156;
+    if (narrow) placeNode(node,63+117*(i%3),i<3?65:475,...size);
+    else placeNode(node,i>=3?1200-x:x,60+(i%3)*120,...size);
+  });
+  BLOCKS.forEach((b,index)=>{
+    const node=document.getElementById('tab_blk_'+b);
+    const positions=narrow?phonePoints:mapPoints;
+    placeNode(node,...positions[index],...size);
+    PEOPLE_ORDER.forEach((k,i)=>{
+      if (!DATA.people[k].blocks.includes(b)) return;
+      const a=100*(index+.5)/BLOCKS.length, z=100*(i+.5)/PEOPLE_ORDER.length;
+      const bend=22+index*2;
+      const d=geo?route(index,i):`M0 ${a} H9 C${bend+8} ${a} ${92-bend} ${z} 91 ${z} H100`;
+      const mirror=geo&&!narrow&&i>=3?' transform="translate(1200 0) scale(-1 1)"':'';
+      lines.push(`<path data-b="${b}" data-p="${i}" style="stroke:${BC[b]}" vector-effect="non-scaling-stroke"${mirror} d="${d}"/>`);
+    });
+  });
+  wires.innerHTML=lines.join('');
+  clearTrace();
+}
+
+function initMap(){
+  document.getElementById('boardCount').innerHTML=`<span>Задач <b>${DATA.tasks.length}</b></span><span>Часов <b>${hoursOf(DATA.tasks).toLocaleString('ru-RU')}</b></span>`;
   BLOCKS.forEach((b,index)=>{
     const node = document.getElementById('tab_blk_'+b);
     const title = DATA.block_name[b].split(' — ').pop();
     node.dataset.block = b;
     node.setAttribute('aria-label', DATA.block_name[b]+', финиш '+fmtY(DATA.deadlines[b]));
     node.innerHTML = `<span class="unit">Д${b.slice(1)}</span><span class="node-title">${esc(title)}</span>
-      <time class="node-end">${fmt(DATA.deadlines[b])}</time>`;
-    // Each line connects two real assignments. Endpoints share the row centres
-    // of two equal-height CSS grids (five deliverables and six people).
-    const a=100*(index+.5)/BLOCKS.length;
-    PEOPLE_ORDER.forEach((k,i)=>{
-      const p=DATA.people[k];
-      if (!p.blocks.includes(b)) return;
-      const z=100*(i+.5)/PEOPLE_ORDER.length;
-      const bend=22+index*2;
-      paths.push(`<path data-b="${b}" data-p="${i}" style="stroke:${BC[b]}" vector-effect="non-scaling-stroke"
-        d="M0 ${a} H9 C${bend+8} ${a} ${92-bend} ${z} 91 ${z} H100"/>`);
-    });
+      <span class="sector">${sectorNames[index]}</span><time class="node-end">${fmt(DATA.deadlines[b])}</time>`;
   });
-  wires.innerHTML=paths.join('');
   PEOPLE_ORDER.forEach((k,i)=>{
     const p=DATA.people[k], node=document.getElementById('tab_'+personId(k));
     node.dataset.person=String(i);
@@ -308,17 +448,32 @@ function initMap(){
   }
   document.querySelector('.blocks .bank-label b').textContent=pad(BLOCKS.length);
   document.querySelector('.crew .bank-label b').textContent=pad(PEOPLE_ORDER.length);
+  for (const key of document.querySelectorAll('[data-map-mode]')){
+    key.onclick=()=>{
+      renderWires(key.dataset.mapMode);
+      try{ localStorage.setItem('vor_map_layout',key.dataset.mapMode); }catch(e){}
+    };
+  }
+  let layout='geo';
+  try{ if(localStorage.getItem('vor_map_layout')==='list') layout='list'; }catch(e){}
+  renderWires(layout);
+  narrowMap.addEventListener('change',()=>renderWires(routing.dataset.layout));
 }
 
 function clearTrace(){
   routing.classList.remove('tracing');
   routing.querySelectorAll('.linked').forEach(el=>el.classList.remove('linked'));
+  traceReadout.innerHTML=`<b>${BLOCKS.length} доработок · ${PEOPLE_ORDER.length} человек</b><span>Без исполнителя · ${unassigned.length} задач / ${hoursOf(unassigned)} ч</span>`;
 }
 function trace(node){
   if (main.dataset.view!=='ov') return;
   clearTrace();
   routing.classList.add('tracing');
   const {block,person} = node.dataset;
+  const who = DATA.people[PEOPLE_ORDER[person]];
+  const tasks = block ? DATA.tasks.filter(t=>t.block===block) : who.tasks;
+  const title = block ? DATA.block_name[block] : who.fio+' · '+who.role;
+  traceReadout.innerHTML=`<b>${esc(title)}</b><span>Задач · ${tasks.length} / ${hoursOf(tasks)} ч</span>`;
   for (const edge of wires.children){
     const {b,p} = edge.dataset;
     if (block!==b && person!==p) continue;
@@ -330,11 +485,11 @@ function trace(node){
 
 // Calendar. Coordinates are fractions of a half-open interval [D0, day after D1).
 const within = d => parseD(d)>=D0 && parseD(d)<=D1;
-function chartTitle(){
-  return '<div class="chart-head"><h2>Календарная карта <small>'+rangeTitle()+'</small></h2></div>';
+function chartTitle(controls=''){
+  return '<div class="chart-head"><h2>Календарная карта <small>'+rangeTitle()+'</small></h2>'+controls+'</div>';
 }
-function monthsHeaderHtml(){
-  let h = '<div class="months"><div class="mspacer">Исполнитель</div><div class="mcells">';
+function monthsHeaderHtml(byBlock){
+  let h = '<div class="months"><div class="mspacer">'+(byBlock?'Доработка':'Исполнитель')+'</div><div class="mcells">';
   for (let i=0;i<MONTHS.length;i++){
     const st = pct(MONTHS[i][0]);
     const en = i+1<MONTHS.length ? pct(MONTHS[i+1][0]) : 100;
@@ -390,7 +545,7 @@ function scrollGanttsToToday(scope){
 function buildGantt(rows,opts){
   let count=0;
   let html='<div class="gantt" role="region" aria-label="График задач" tabindex="0"><div class="gwrap" id="'+opts.id+'" style="--week:'+(700*DAY/SPAN)+'%">';
-  html+=monthsHeaderHtml();
+  html+=monthsHeaderHtml(opts.byBlock);
   rows.forEach((row,ri)=>{
     const visible=row.tasks.filter(t=>parseD(t.start)<=D1 && parseD(t.finish)>=D0);
     const lanes=[], bars=[];
@@ -401,14 +556,18 @@ function buildGantt(rows,opts){
       if (lane<0) lane=lanes.length;
       lanes[lane]=end;
       const l=pct(start), r=pct(new Date(end.getFullYear(),end.getMonth(),end.getDate()+1));
-      const label=opts.barLabel==='wbs'?t.wbs:'Д'+t.block.slice(1);
+      let label='Д'+t.block.slice(1);
+      if (opts.barLabel==='wbs') label=t.wbs;
+      if (opts.barLabel==='person') label=t._role?t._fio.split(' ').map(part=>part[0]).join(''):'—';
       const aria=t.wbs+' '+t.name+' · '+t._fio+' · '+fmt(t.start)+' – '+fmt(t.finish)+' · '+t.work+' ч';
       bars.push(`<button type="button" class="gbar" data-format="${opts.barLabel}" data-wbs="${esc(t.wbs)}" aria-label="${esc(aria)}"
         style="left:${l}%;width:${r-l}%;--bar:${BC[t.block]};--lane:${lane}" data-tip="${esc(taskTip(t))}"><span>${esc(label)}</span></button>`);
     }
     count+=visible.length;
+    const name=row.label+(row.sub?'<small>'+esc(row.sub)+'</small>':'');
+    const heading=row.target?`<button type="button" class="gname" data-target="${row.target}">${name}</button>`:`<div class="gname">${name}</div>`;
     html+=`<div class="grow" data-row="${ri}" style="--lanes:${Math.max(1,lanes.length)}">
-      <div class="gname">${row.label}${row.sub?'<small>'+esc(row.sub)+'</small>':''}</div>
+      ${heading}
       <div class="gtrack">${bars.join('')}</div></div>`;
   });
   html+=markers(opts.deadlines===true?BLOCKS:opts.deadlines,opts.projectFinish);
@@ -417,382 +576,174 @@ function buildGantt(rows,opts){
   return html;
 }
 
+let chartGroup = 'crew';
 function renderOverview(){
-  const rows=PEOPLE_ORDER.map(k=>{
-    const p=DATA.people[k];
-    return {label:esc(p.fio),sub:p.role,tasks:p.tasks};
-  });
-  if (unassigned.length) rows.push({label:'Без исполнителя',sub:unassigned.length+' задач · '+hoursOf(unassigned)+' ч',tasks:unassigned});
+  const byBlock=chartGroup==='blocks';
+  const rows=byBlock?projectRows(DATA.tasks):crewRows(DATA.tasks);
+  const groupSwitch=`<div class="switch grouping" role="group" aria-label="Строки графика">
+    <button type="button" class="view-key" data-group="crew" aria-pressed="${!byBlock}">Команда</button>
+    <button type="button" class="view-key" data-group="blocks" aria-pressed="${byBlock}">Доработки</button>
+  </div>`;
   ov.innerHTML=`
-    <section class="card timeline">
-      ${chartTitle()}
-      <div id="ovGantt">${buildGantt(rows,{deadlines:true,projectFinish:PROJECT_FINISH,id:'ovGwrap',barLabel:'block'})}</div>
+    <section class="timeline">
+      ${chartTitle(groupSwitch)}
+      <div id="ovGantt">${buildGantt(rows,{byBlock,deadlines:true,projectFinish:PROJECT_FINISH,id:'ovGwrap',barLabel:byBlock?'person':'block'})}</div>
       ${deadlineLegendHtml(BLOCKS,{projectFinish:PROJECT_FINISH})}
     </section>
-    <div class="cautions">
-      <div class="alertbox"><b>Д1 · Резерва нет</b>Срок 29.10.2026 совпадает с клиентским и на 8 дней позже плана v14.
-        Д4 и Д5 закрыли досрочно, осталось внутреннее тестирование. Часть Д1 выполнена, оставшиеся работы по БД сократили на 10 рабочих дней.</div>
-      <div class="alertbox stale"><b>Д2 и Д3 · Нужен пересчёт</b>Оперативный план от 10.08.2026 не учитывает уход Java-разработчика.
-        Даты на карте соответствуют финишу последней задачи каждой доработки. <a href="deadlines.html">Сравнить три плана →</a></div>
-    </div>`;
+    <details class="advisory"><summary>Условия плана от 10.08.2026</summary>
+      <p>Д1 · Дата 29.10 совпадает со сроком заказчика и на 8 дней позже плана v14.
+        Д4 и Д5 закрыли досрочно, осталось внутреннее тестирование. Часть Д1 выполнена, оставшиеся работы по БД сократили на 10 рабочих дней.</p>
+      <p>Д2 и Д3 · В плане не учтён уход Java-разработчика. Дата каждой доработки берётся из последней задачи.
+        <a href="deadlines.html">Сравнить три плана →</a></p>
+    </details>`;
 }
 
 // ---- NOW / THIS WEEK ----
 addTab('now','Сейчас / эта неделя');
 const nowPan = addPanel('now');
 
-// ---- localStorage: скрытые пункты вкладки «Сейчас» (личный UI, не статус плана) ----
-const NOW_HIDE_KEY = 'vor2026_now_hidden_v1';
-const NOW_SHOW_HIDDEN_KEY = 'vor2026_now_show_hidden_v1';
-function loadNowHidden(){
-  try{
-    const raw = localStorage.getItem(NOW_HIDE_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(arr) ? arr : []);
-  }catch(e){ return new Set(); }
-}
-function saveNowHidden(set){
-  try{ localStorage.setItem(NOW_HIDE_KEY, JSON.stringify([...set])); }catch(e){}
-}
-function loadShowHidden(){
-  try{ return localStorage.getItem(NOW_SHOW_HIDDEN_KEY) === '1'; }catch(e){ return false; }
-}
-function saveShowHidden(v){
-  try{ localStorage.setItem(NOW_SHOW_HIDDEN_KEY, v ? '1' : '0'); }catch(e){}
-}
-
-function renderNowTab(){
-  const today = todayLocal();
-  const weekEnd = new Date(today.getTime() + 7*DAY);
-  const weekStart = today;
-  const hidden = loadNowHidden();
-  const showHidden = loadShowHidden();
-
-  function isAnalystTask(t){
-    const role = t._role || '';
-    if (role === 'Analyst 1' || role === 'Analyst 2') return true;
-    const res = t.res || [];
-    return res.some(r => r && String(r).indexOf('Analyst') === 0);
-  }
-  function overlapsWeek(t){
-    const s = parseD(t.start), f = parseD(t.finish);
-    return s <= weekEnd && f >= weekStart;
-  }
-  function activeToday(t){
-    const s = parseD(t.start), f = parseD(t.finish);
-    return s <= today && f >= today;
-  }
-  function startsThisWeek(t){
-    const s = parseD(t.start);
-    return s >= weekStart && s <= weekEnd;
-  }
-  function latePlan(t){
-    return parseD(t.finish) < today;
-  }
-  function taskKey(t){ return 't:'+t.wbs; }
-  function handoffKey(from, to){ return 'h:'+from.wbs+'>'+to.wbs; }
-
-  const teamTasks = DATA.tasks.filter(t => !isAnalystTask(t));
-  const activeAll = teamTasks.filter(activeToday).sort((a,b)=>parseD(a.start)-parseD(b.start));
-  const startingAll = teamTasks.filter(t => startsThisWeek(t) && !activeToday(t)).sort((a,b)=>parseD(a.start)-parseD(b.start));
-  const lateAll = teamTasks.filter(latePlan).sort((a,b)=>parseD(b.finish)-parseD(a.finish));
-
-  const handoffs = [];
-  for (const t of teamTasks){
-    for (const pred of (t.preds||[])){
-      const from = byWbs[pred[0]];
-      if (!from || isAnalystTask(from)) continue;
-      if (!isCrossPerson(from, t)) continue;
-      const pf = parseD(from.finish);
-      const ts = parseD(t.start);
-      const near = Math.abs(pf - today) <= 14*DAY || (ts >= weekStart && ts <= weekEnd) || overlapsWeek(t) || overlapsWeek(from);
-      if (near) handoffs.push({from, to:t});
-    }
-  }
-  const seen = new Set();
-  const handoffsAll = handoffs.filter(h => {
-    const k = h.from.wbs+'>'+h.to.wbs;
-    if (seen.has(k)) return false;
-    seen.add(k); return true;
-  }).sort((a,b)=>parseD(a.from.finish)-parseD(b.from.finish));
-
-  function visibleTasks(list){
-    return list.filter(t => {
-      const hid = hidden.has(taskKey(t));
-      return showHidden ? true : !hid;
-    });
-  }
-  function visibleHandoffs(list){
-    return list.filter(h => {
-      const hid = hidden.has(handoffKey(h.from, h.to));
-      return showHidden ? true : !hid;
-    });
-  }
-
-  const active = visibleTasks(activeAll);
-  const starting = visibleTasks(startingAll);
-  const late = visibleTasks(lateAll);
-  const handoffsU = visibleHandoffs(handoffsAll);
-  const hiddenCount = hidden.size;
-
-  function taskCard(t, cls){
-    const key = taskKey(t);
-    const isHid = hidden.has(key);
-    let dep = '';
-    if (t.preds && t.preds.length){
-      dep = '<div class="rdep">Зависит от '+t.preds.map(p=>{
-        const pr = byWbs[p[0]];
-        return (pr?pr.wbs:'?')+' · '+(pr?pr._fio:'?');
-      }).join('; ')+'</div>';
-    }
-    const suc = successors(t.wbs).filter(s => isCrossPerson(t,s));
-    let blocks = '';
-    if (suc.length){
-      blocks = '<div class="rdep">Блокирует '+suc.map(s=>s.wbs+' · '+s._fio).join('; ')+'</div>';
-    }
-    return '<div class="taskrow '+cls+(isHid?' hidden-item':'')+'" style="border-left-color:'+(cls==='late'?'var(--late)':cls==='active'?'var(--ok)':BC[t.block])+
-      '" data-hide-key="'+esc(key)+'">'+
-      '<input type="checkbox" class="hide-cb" title="'+(isHid?'Вернуть в список':'Скрыть на этом устройстве')+'" '+(isHid?'checked ':'')+'aria-label="Скрыть задачу">' +
-      '<div class="taskrow-body"><div class="t"><span class="chip" style="background:'+BC[t.block]+'">Д'+t.block.slice(1)+'</span> '+esc(t.name)+
-      (isHid?' <span class="muted">· скрыто</span>':'')+
-      '</div><div class="m">'+esc(t._fio)+' · '+fmtY(t.start)+' — '+fmtY(t.finish)+' · '+t.work+' ч · WBS '+t.wbs+'</div>'+dep+blocks+'</div></div>';
-  }
-
-  function handoffCard(h){
-    const key = handoffKey(h.from, h.to);
-    const isHid = hidden.has(key);
-    const {from,to} = h;
-    return '<div class="handoff'+(isHid?' hidden-item':'')+'" data-hide-key="'+esc(key)+'">'+
-      '<input type="checkbox" class="hide-cb" title="'+(isHid?'Вернуть':'Скрыть передачу')+'" '+(isHid?'checked ':'')+'aria-label="Скрыть передачу">'+
-      '<span class="chip" style="background:'+BC[from.block]+'">Д'+from.block.slice(1)+'</span>'+
-      '<span class="who">'+esc(from._fio)+'</span>'+
-      '<span class="muted">'+from.wbs+' · до '+fmtY(from.finish)+'</span>'+
-      '<span class="arr">затем</span>'+
-      '<span class="chip" style="background:'+BC[to.block]+'">Д'+to.block.slice(1)+'</span>'+
-      '<span class="who">'+esc(to._fio)+'</span>'+
-      '<span class="muted">'+to.wbs+' · с '+fmtY(to.start)+'</span>'+
-      (isHid?'<span class="muted">· скрыто</span>':'')+
-      '</div>';
-  }
-
-  let html = '<div class="card"><h2>Сейчас / эта неделя · '+fmtY(today)+'</h2><p class="pinfo">Задачи команды без аналитиков. Даты отражают рабочий план. Фактическое выполнение нужно сверять отдельно.</p>';
-  html += '<div class="kpi">';
-  html += '<div class="box"><div class="n">'+active.length+(active.length!==activeAll.length?'<span class="muted" style="font-size:14px">/'+activeAll.length+'</span>':'')+'</div><div class="l">В плане на сегодня</div></div>';
-  html += '<div class="box"><div class="n">'+starting.length+(starting.length!==startingAll.length?'<span class="muted" style="font-size:14px">/'+startingAll.length+'</span>':'')+'</div><div class="l">Старт за 7 дней</div></div>';
-  html += '<div class="box"><div class="n">'+late.length+(late.length!==lateAll.length?'<span class="muted" style="font-size:14px">/'+lateAll.length+'</span>':'')+'</div><div class="l">Срок по плану прошёл</div></div>';
-  html += '<div class="box"><div class="n">'+handoffsU.length+(handoffsU.length!==handoffsAll.length?'<span class="muted" style="font-size:14px">/'+handoffsAll.length+'</span>':'')+'</div><div class="l">Передачи (±2 недели)</div></div>';
-  html += '<div class="box"><div class="n">'+hiddenCount+'</div><div class="l">Скрыто здесь</div></div>';
-  html += '</div>';
-  html += '<div class="now-toolbar">';
-  html += '<label><input type="checkbox" id="nowShowHidden"'+(showHidden?' checked':'')+'> Показать скрытые</label>';
-  html += '<button type="button" class="btn-link danger" id="nowClearHidden"'+(hiddenCount?'':' disabled')+'>Сбросить все галочки ('+hiddenCount+')</button>';
-  html += '<span class="hint">Галочка скрывает строку только в этом браузере. Статус задачи в плане сохраняется.</span>';
-  html += '</div>';
-  html += '</div>';
-
-  html += '<div class="cols">';
-  html += '<div class="card"><div class="section-title" style="color:var(--ok)">Сегодня по плану</div>';
-  html += active.length ? active.map(t=>taskCard(t,'active')).join('') : '<div class="muted">'+(activeAll.length?'Все скрыты галочками.':'Нет задач с датами, покрывающими сегодня.')+'</div>';
-  html += '</div>';
-
-  html += '<div class="card"><div class="section-title" style="color:var(--warn)">Старт в ближайшие 7 дней</div>';
-  html += starting.length ? starting.map(t=>taskCard(t,'soon')).join('') : '<div class="muted">'+(startingAll.length?'Все скрыты галочками.':'Нет новых стартов на 7 дней.')+'</div>';
-  html += '</div>';
-
-  html += '</div><details class="card overdue"><summary>Плановый срок прошёл · '+late.length+'</summary>';
-  html += late.length ? late.map(t=>taskCard(t,'late')).join('') : '<div class="muted">'+(lateAll.length?'Все скрыты галочками.':'Нет задач с истёкшим плановым сроком.')+'</div>';
-  html += '</details>';
-
-  html += '<div class="card"><div class="section-title">Передачи между сотрудниками</div>';
-  if (!handoffsU.length) html += '<div class="muted">'+(handoffsAll.length?'Все передачи скрыты.':'В ближайшее время передач нет.')+'</div>';
-  else html += handoffsU.map(handoffCard).join('');
-  html += '<div class="note">Здесь показаны зависимости между разными исполнителями без задач аналитиков.</div></div>';
-
-  const wasOpen = nowPan.querySelector('.overdue')?.open;
-  nowPan.innerHTML = html;
-  if (wasOpen) nowPan.querySelector('.overdue').open = true;
-
-  nowPan.querySelectorAll('.hide-cb').forEach(cb => {
-    cb.addEventListener('change', () => {
-      const row = cb.closest('[data-hide-key]');
-      if (!row) return;
-      const key = row.getAttribute('data-hide-key');
-      const set = loadNowHidden();
-      if (cb.checked) set.add(key); else set.delete(key);
-      saveNowHidden(set);
-      renderNowTab();
-    });
-  });
-  const showCb = document.getElementById('nowShowHidden');
-  if (showCb){
-    showCb.addEventListener('change', () => {
-      saveShowHidden(showCb.checked);
-      renderNowTab();
-    });
-  }
-  const clearBtn = document.getElementById('nowClearHidden');
-  if (clearBtn){
-    clearBtn.addEventListener('click', () => {
-      if (!loadNowHidden().size) return;
-      if (!confirm('Сбросить все скрытия на вкладке «Сейчас»?')) return;
-      saveNowHidden(new Set());
-      renderNowTab();
-    });
-  }
-}
-
-// ---- BLOCK TABS ----
-const blockPans = {};
+const blockPans = {}, personPans = {};
 for (const b of BLOCKS){
   const id = 'blk_'+b;
   addTab(id, BSHORT[b], {block:true, color:BC[b]});
   blockPans[b] = addPanel(id);
 }
-function renderBlockTab(b){
-  const pan = blockPans[b];
-  const tasks = DATA.tasks.filter(t => t.block===b).sort((a,c)=>parseD(a.start)-parseD(c.start) || a.wbs.localeCompare(c.wbs));
-  const peopleIn = PEOPLE_ORDER.filter(k => tasks.some(t => t._role===k));
-  const hours = tasks.reduce((s,t)=>s+t.work,0);
-  const last = tasks.reduce((m,t)=> parseD(t.finish)>parseD(m)?t.finish:m, tasks[0]?tasks[0].finish:'2026-07-01');
-  const dl = DATA.deadlines[b] || last; // = finish последней задачи
-
-  // rows by person for this block
-  const rows = peopleIn.map(k => {
-    const p = DATA.people[k];
-    return {key:k, label:esc(p.fio), sub:p.role, tasks: tasks.filter(t => t._role===k)};
-  });
-  // unassigned
-  const ua = tasks.filter(t => !t._role);
-  if (ua.length) rows.push({key:'_ua', label:'Не назначено', sub:'UAT bug fixes и др.', tasks:ua});
-
-  let h = '<div class="card">';
-  h += '<h2 style="color:'+BC[b]+'">'+esc(DATA.block_name[b])+'</h2>';
-  h += '<div class="kpi">';
-  h += '<div class="box"><div class="n">'+tasks.length+'</div><div class="l">Задач</div></div>';
-  h += '<div class="box"><div class="n">'+hours+'</div><div class="l">Плановых часов</div></div>';
-  h += '<div class="box"><div class="n">'+peopleIn.length+'</div><div class="l">Участников</div></div>';
-  h += '<div class="box"><div class="n">'+fmtY(dl)+'</div><div class="l">Финиш по плану</div></div>';
-  h += '</div>';
-
-  if (b==='B2' || b==='B3') {
-    h+='<div class="alertbox stale"><b>Нужен пересчёт.</b> В плане от 10.08.2026 не учтён уход Java-разработчика.</div>';
-  }
-  if (b === 'B1'){
-    h += '<div class="alertbox"><b>Дата подогнана под клиентский срок 29.10.2026 — резерва нет.</b> '+
-      'Д4 и Д5 закрыты досрочно (остаётся внутреннее тестирование), часть работ Д1 уже выполнена, поэтому остаток цепочки БД '+
-      '(1.1.1.3–1.1.1.11) сжат на 10 рабочих дней: финиш БД 16.10, UAT 19–20.10, багфиксы 21–27.10, Prod 28–29.10. '+
-      'Любая задержка в цепочке БД сразу даёт просрочку перед заказчиком. Контрольная точка v14 (21.10.2026) при этом превышена на 8 дней.</div>';
-  }
-  h += '</div>';
-
-  h += '<div class="card">'+chartTitle();
-  h += deadlineLegendHtml([b]);
-  h += '<div id="gantt_'+b+'">'+buildGantt(rows,{deadlines:[b], id:'gw_'+b, barLabel:'wbs'})+'</div>';
-  h += '<div class="note">Пунктир отмечает финиш последней задачи доработки.</div></div>';
-
-  // dependency list
-  const edges = [];
-  for (const t of tasks){
-    for (const pred of (t.preds||[])){
-      const from = byWbs[pred[0]];
-      if (!from) continue;
-      edges.push({from, to:t, cross:isCrossPerson(from,t), type:pred[1]});
-    }
-  }
-  h += '<div class="card"><h2>Зависимости задач</h2>';
-  if (!edges.length) h += '<div class="muted">Нет зависимостей внутри/на вход.</div>';
-  else {
-    h += '<ul class="dep-list">';
-    for (const e of edges){
-      const mark = e.cross ? ' <b style="color:var(--dep)">передача</b>' : '';
-      h += '<li><b>'+e.from.wbs+'</b> '+esc(e.from._fio)+' <span class="arr" style="color:var(--dep)">затем</span> <b>'+e.to.wbs+'</b> '+esc(e.to._fio)+
-        ' <span class="muted">('+fmt(e.from.finish)+' → '+fmt(e.to.start)+')</span>'+mark+'</li>';
-    }
-    h += '</ul>';
-  }
-  h += '</div>';
-
-  // route list
-  h += '<div class="card"><h2>Задачи доработки</h2><ol class="route">';
-  let num=0;
-  for (const t of tasks){
-    num++;
-    let dep='';
-    if (t.preds && t.preds.length){
-      dep = '<div class="rdep">Ждёт '+t.preds.map(p=>{
-        const pr=byWbs[p[0]];
-        return (pr?pr.wbs+' ('+pr._fio+')':p[0]);
-      }).join(', ')+'</div>';
-    }
-    const suc = successors(t.wbs);
-    let blk='';
-    if (suc.length){
-      blk = '<div class="rdep">Блокирует '+suc.map(s=>s.wbs+' ('+s._fio+')').join(', ')+'</div>';
-    }
-    h += '<li><div class="rnum" style="background:'+BC[b]+'">'+num+'</div>'+
-      '<div class="rbody" style="border-left-color:'+BC[b]+'">'+
-      '<div class="rtitle">'+esc(t.name)+'</div>'+
-      '<div class="rmeta">'+esc(t._fio)+' · '+fmtY(t.start)+' — '+fmtY(t.finish)+' · '+t.work+' ч · WBS '+t.wbs+'</div>'+
-      dep+blk+'</div></li>';
-  }
-  h += '</ol></div>';
-
-  pan.innerHTML = h;
-}
-
-// ---- PERSON TABS ----
-const personPans = {};
 for (const k of PEOPLE_ORDER){
-  const p = DATA.people[k];
-  const id = personId(k);
-  addTab(id, initials(p.fio), {row:'people'});
-  personPans[k] = addPanel(id);
+  addTab(personId(k), initials(DATA.people[k].fio), {row:'people'});
+  personPans[k] = addPanel(personId(k));
 }
+
+function renderBlockTab(b){
+  const tasks = DATA.tasks.filter(t => t.block===b);
+  const rows = crewRows(tasks);
+  const notes = {
+    B1: `<details class="advisory"><summary>Нет резерва · PROD 29.10 совпадает со сроком заказчика</summary>
+      <p>План v14 предусматривал 21.10, на 8 дней раньше. По сводке от 10.08 часть Д1 выполнена,
+      Д4 и Д5 закрыты досрочно, осталось внутреннее тестирование. Цепочка БД 1.1.1.3–1.1.1.11 сокращена на 10 рабочих дней.
+      Финиш БД 16.10, UAT 19–20.10, исправления 21–27.10, PROD 28–29.10. Задержка БД сдвинет срок заказчика.</p></details>`,
+    B2: '<p class="advisory recalc">Нужен пересчёт. В плане от 10.08.2026 не учтён уход Java-разработчика.</p>'
+  };
+  renderDetail(blockPans[b],tasks,rows,{
+    code:'Д'+b.slice(1),title:DATA.block_name[b].split(' — ').pop(),tone:BC[b],
+    sub:'Доработка',total:rows.filter(r=>r.target).length,unit:'Участников',
+    info:notes[b==='B3'?'B2':b]||'',deadlines:[b],byBlock:false
+  });
+}
+
 function renderPersonTab(k){
   const p = DATA.people[k];
-  const id = personId(k);
-  const pan = personPans[k];
-  let h = '<div class="card"><h2>'+esc(p.fio)+' <small>'+esc(p.role)+'</small></h2>';
-  h += '<div class="pinfo" style="margin-top:6px">Доработки ';
-  for (const b of p.blocks) h += '<span class="chip" style="background:'+BC[b]+'">'+BSHORT[b]+'</span>';
-  h += ' · Задач '+p.tasks.length+' · Часов '+hoursOf(p.tasks)+'</div>';
-
-  // mini gantt for person
-  h += chartTitle();
-  h += deadlineLegendHtml(p.blocks);
-  h += buildGantt([{key:k,label:esc(p.fio),sub:'',tasks:p.tasks}], {deadlines:p.blocks, id:'pg_'+id, barLabel:'block'});
-  h += '<div class="note" style="margin-bottom:12px">Зависимости указаны под каждой задачей.</div>';
-
-  let lastBlock=null, num=0;
-  h += '<ol class="route">';
-  for (const t of p.tasks){
-    if (t.block!==lastBlock){
-      h += '</ol><div class="blockhdr" style="background:'+BC[t.block]+'">'+esc(DATA.block_name[t.block])+'</div><ol class="route">';
-      lastBlock = t.block;
-    }
-    num++;
-    let dep='';
-    if (t.ext && t.ext.length){
-      dep = '<div class="rdep">Ждёт '+t.ext.map(e=>'задачу '+e.wbs+' ('+e.who+')').join(', ')+'</div>';
-    } else if (t.preds && t.preds.length){
-      const cross = t.preds.map(pr=>{
-        const pred=byWbs[pr[0]];
-        if (!pred || pred._fio===p.fio) return null;
-        return pred.wbs+' ('+pred._fio+')';
-      }).filter(Boolean);
-      if (cross.length) dep = '<div class="rdep">Ждёт '+cross.join(', ')+'</div>';
-    }
-    const suc = successors(t.wbs).filter(s => s._fio !== p.fio);
-    let blk='';
-    if (suc.length) blk = '<div class="rdep">Передаёт '+suc.map(s=>s.wbs+' ('+s._fio+')').join(', ')+'</div>';
-    h += '<li><div class="rnum" style="background:'+BC[t.block]+'">'+num+'</div>'+
-      '<div class="rbody" style="border-left-color:'+BC[t.block]+'">'+
-      '<div class="rtitle">'+esc(t.name)+'</div>'+
-      '<div class="rmeta">'+fmtY(t.start)+' — '+fmtY(t.finish)+' · '+t.work+' ч · WBS '+t.wbs+'</div>'+dep+blk+'</div></li>';
-  }
-  h += '</ol></div>';
-  pan.innerHTML = h;
+  const tasks = DATA.tasks.filter(t=>t._role===k);
+  renderDetail(personPans[k],tasks,projectRows(tasks),{
+    code:pad(PEOPLE_ORDER.indexOf(k)+1),title:p.fio,tone:'var(--ok)',
+    sub:p.role,total:p.blocks.length,unit:'Доработок',info:'',deadlines:p.blocks,byBlock:true
+  });
 }
+
+function renderDetail(panel,tasks,rows,view){
+  const sorted=tasks.sort(byDate);
+  const last = sorted.reduce((date,t)=>date>t.finish?date:t.finish,'');
+  const metrics=[[sorted.length,'Задач'],[hoursOf(sorted),'Плановых часов'],[view.total,view.unit],[fmtY(last),'Финиш по плану']];
+  panel.style.setProperty('--keytone',view.tone);
+  panel.innerHTML=`
+    <header class="detail-title">
+      <div class="detail-name"><b>${view.code}</b><h2><small>${esc(view.sub)}</small>${esc(view.title)}</h2></div>
+      <div class="kpi">${metrics.map(([n,l])=>`<div><div class="n">${n}</div><div class="l">${l}</div></div>`).join('')}</div>
+    </header>
+    ${view.info}
+    <section class="task-bay">
+      <div class="bay-head"><h2>Маршрут задач</h2><span>${sorted.length}</span></div>
+      <div class="workbench">
+        <ol class="route">${sorted.map(t=>`<li>
+          <button type="button" class="step" data-select="${esc(t.wbs)}" style="--step:${BC[t.block]}">
+            <b>Д${t.block.slice(1)}</b><span>${esc(t.name)}<small>${esc(t.wbs)} · ${esc(t._fio)} · ${t.work} ч</small></span>
+            <time>${fmt(t.start)}<br>${fmt(t.finish)}</time>
+          </button></li>`).join('')}</ol>
+        <div class="inspector" tabindex="-1" aria-label="Зависимости выбранной задачи"></div>
+      </div>
+    </section>
+    <section class="timeline">${chartTitle()}
+      ${buildGantt(rows,{deadlines:view.deadlines,id:'gw_'+panel.id,barLabel:'wbs',byBlock:view.byBlock})}
+      ${deadlineLegendHtml(view.deadlines)}
+    </section>`;
+  const today=isoLocal(todayLocal());
+  const task=sorted.find(t=>t.wbs===panel.dataset.selected) || sorted.find(t=>t.finish>=today) || sorted.at(-1);
+  selectTask(panel,task);
+}
+
+function connections(title,tasks,current){
+  return `<section class="junction">
+    <h3>${title}<span>${pad(tasks.length)}</span></h3>
+    ${tasks.map(t=>`<button type="button" data-select="${esc(t.wbs)}" style="--step:${BC[t.block]}">
+      <b>Д${t.block.slice(1)} / ${esc(t.wbs)} · ${fmt(t.start)}–${fmt(t.finish)}</b>
+      <span>${esc(t.name)}</span><small>${esc(t._fio)}${isCrossPerson(t,current)?' · передача':''}</small>
+    </button>`).join('') || '<span class="no-edge">Нет связей</span>'}
+  </section>`;
+}
+
+function selectTask(panel,t){
+  panel.dataset.selected=t.wbs;
+  const selected=panel.querySelector('.inspector');
+  selected.style.setProperty('--task',BC[t.block]);
+  selected.innerHTML=`
+    <article class="ticket">
+      <div class="ticket-top"><b>Д${t.block.slice(1)}</b> WBS ${esc(t.wbs)}<strong>${t.work} ч</strong></div>
+      <h3>${esc(t.name)}</h3>
+      <span>${esc(t._fio)}</span>
+      <time>${fmtY(t.start)} — ${fmtY(t.finish)}</time>
+    </article>
+    ${connections('Предыдущие',(t.preds||[]).map(([id])=>byWbs[id]).filter(Boolean),t)}
+    ${connections('Следующие',successors(t.wbs),t)}`;
+  for (const step of panel.querySelectorAll('.step')){
+    step.setAttribute('aria-pressed',String(step.dataset.select===t.wbs));
+  }
+  for (const bar of panel.querySelectorAll('.gbar')){
+    bar.classList.toggle('picked',bar.dataset.wbs===t.wbs);
+  }
+}
+
+function revealTask(panel){
+  const step = panel.querySelector('.step[aria-pressed=true]');
+  const list = panel.querySelector('.route');
+  list.scrollTop += step.getBoundingClientRect().top-list.getBoundingClientRect().top-(list.clientHeight-step.offsetHeight)/2;
+}
+
+function goToTask(panel,t){
+  if (!Array.from(panel.querySelectorAll('.step')).some(el=>el.dataset.select===t.wbs)){
+    panel=blockPans[t.block];
+    activateTab(panel.id);
+  }
+  selectTask(panel,t);
+  revealTask(panel);
+  const inspector=panel.querySelector('.inspector');
+  inspector.focus({preventScroll:true});
+  inspector.scrollIntoView({block:'nearest'});
+}
+
+panels.addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.target){
+    const tab = document.getElementById('tab_'+button.dataset.target);
+    tab.click();
+    tab.focus({preventScroll:true});
+  }
+  if (button.dataset.select){
+    const panel=button.closest('.panel');
+    const t=byWbs[button.dataset.select];
+    if (button.classList.contains('step')){
+      selectTask(panel,t);
+      panel.querySelector('.inspector').scrollIntoView({block:'nearest'});
+    } else goToTask(panel,t);
+  }
+  if (button.dataset.group){
+    const mode=button.dataset.group;
+    if (mode===chartGroup) return;
+    chartGroup=mode;
+    renderOverview();
+    activateTab('ov');
+    ov.querySelector('[data-group="'+mode+'"]').focus({preventScroll:true});
+  }
+});
 
 // ---- полный рендер (повторяется при смене горизонта) ----
 function renderAll(){
@@ -825,6 +776,7 @@ for (const btn of zoomBtns){
     btn.focus({preventScroll:true});
   };
 }
+const updateCountdown=initInstruments();
 initMap();
 syncZoomBtns();
 renderAll();
@@ -851,17 +803,21 @@ function showTip(html, x, y){
 }
 function hideTip(){
   tip.style.display = 'none';
+  tip.classList.remove('pinned');
   tipBar = null;
 }
 document.addEventListener('keydown', e => {
-  if (e.key==='Escape') hideTip();
+  if (e.key==='Escape'){
+    if (tip.contains(document.activeElement)) tipBar?.focus({preventScroll:true});
+    hideTip();
+  }
 });
 document.addEventListener('focusin', e => {
   const b=e.target.closest('.gbar');
   if (b && b.matches(':focus-visible')){
     const r=b.getBoundingClientRect();
     showTip(b.dataset.tip,r.left,r.bottom);
-  } else if (!b) hideTip();
+  } else if (!b && !tip.contains(e.target)) hideTip();
 });
 document.addEventListener('mouseover', e => {
   if (tipBar) return;
@@ -878,11 +834,23 @@ document.addEventListener('click', e => {
   if (b){
     if (tipBar === b){ hideTip(); return; }
     const r = b.getBoundingClientRect();
-    showTip(b.dataset.tip, r.left, r.bottom + 4);
+    tip.classList.add('pinned');
+    showTip(b.dataset.tip+'<button type="button" id="openTask">Открыть маршрут задачи →</button>', r.left, r.bottom + 4);
+    if (main.dataset.view!=='ov'){
+      const panel=b.closest('.panel');
+      selectTask(panel,byWbs[b.dataset.wbs]);
+      revealTask(panel);
+    }
+    const open=document.getElementById('openTask');
+    open.onclick=()=>{
+      hideTip();
+      goToTask(b.closest('.panel'),byWbs[b.dataset.wbs]);
+    };
+    if (e.detail===0) open.focus({preventScroll:true});
     tipBar = b;
   } else if (tipBar) hideTip();
 });
-document.addEventListener('scroll', () => { if (tipBar) hideTip(); }, true);
+document.addEventListener('scroll', e => { if (tipBar && !e.target.classList?.contains('route')) hideTip(); }, true);
 
 scrollGanttsToToday(document);
 window.addEventListener('load', () => scrollGanttsToToday(document));

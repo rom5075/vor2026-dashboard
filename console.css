@@ -399,3 +399,11 @@ input[type=checkbox]:checked::after{content:'';background:var(--accent);width:12
   .modes .tab,.nav-link,.theme-toggle,.zoom-btn,[data-view]:not([data-view=ov]) .node-list button,.btn-link{min-height:44px}
   [data-view=ov] .node-list button{min-height:44px}
 }
+
+/* Section selectors and compact project navigation */
+.modes :is(.tab,.nav-link),[data-view]:not([data-view=ov]) .node-list button{
+  clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px))
+}
+.modes :is(.tab,.nav-link):focus-visible,[data-view]:not([data-view=ov]) .node-list button:focus-visible{outline-offset:-4px}
+.modes :is(.tab,.nav-link):not(.active),[data-view]:not([data-view=ov]) .node-list button:not(.active){border-bottom-width:3px}
+[data-theme=light] .identity img{clip-path:polygon(0 13%,100% 13%,61% 82%,56% 74%,46% 92%)}
